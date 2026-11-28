@@ -21,6 +21,9 @@ def signature(p):
                 mesh_sha256=hashlib.sha256(p.rest.tobytes()+p.mesh.triangles.tobytes()).hexdigest(),
                 contact_formulation=p.contact_formulation,dhat=p.dhat,
                 physical_force_tolerance_n=BASELINE['force_tolerance_n'])
+    if p.mesh.quadrilaterals is not None:
+        value['displacement_element']='Q4/2x2-Gauss/corner-J'
+        value['quadrilaterals_sha256']=hashlib.sha256(p.mesh.quadrilaterals.tobytes()).hexdigest()
     if getattr(p,'blade_landmarks',None):
         value['blade_landmarks'] = p.blade_landmarks
     if getattr(p,'friction_velocity_mm_s',None) is not None:
@@ -69,6 +72,9 @@ def resolved_model(p):
             blade_reference_sha256=hashlib.sha256(blade.tobytes()).hexdigest(),
             body_reference_sha256=hashlib.sha256(p.mesh.reference_xy.tobytes()).hexdigest(),
             triangles_sha256=hashlib.sha256(p.mesh.triangles.tobytes()).hexdigest(),
+            **(dict(displacement_element='Q4', integration='2x2 Gauss; independent Maxwell metric at each point',
+                    quadrilaterals=len(p.mesh.cells), quadrilaterals_sha256=signature(p)['quadrilaterals_sha256'],
+                    triangles_role='point location and drawing only') if p.mesh.quadrilaterals is not None else {}),
             nodes=p.n,triangles=len(p.mesh.triangles),nose_facets=p.nose_facets,
             blade_spacing_mm=p.blade_spacing,reference_volume_mm3=float(p.mesh.bulk_data[0].sum()*p.config.width_mm)),
         damage_off_semantics=('finite_stiffness_finite_gap_elastic_interface' if hasattr(p,'cohesive_law')
@@ -193,7 +199,7 @@ def _probe_ptc_state(p,state):
 def make_problem(*,angle,equilibrium_shear,maxwell_shear,relaxation_s,loading_rate,bulk_modulus=None,mu=.35,
                  equilibrium_alpha=2.,maxwell_alpha=2.,
                  volumetric='quadratic_j',blade_spacing=None,blade_thickness=None,blade_angle=None,
-                 tip_radius=.02,local_spacing=.05,surface_spacing=.005,nose_facets=64,
+                 element='p1',tip_radius=.02,local_spacing=.05,surface_spacing=.005,nose_facets=64,
                  fine_halfwidth=3.,coarse_spacing=None,contact_layer_depth=0.,reference_layout=None,size_gradient=.4,drop_s=None,dhat=.0025,
                  preparation_clearance_mm=None,friction_smoothing_mm=1e-5,enforce_physical_chord=False,
                  blade_shape=None,friction_velocity_mm_s=None,friction_globalization='model-error',
@@ -213,7 +219,7 @@ def make_problem(*,angle,equilibrium_shear,maxwell_shear,relaxation_s,loading_ra
         shear_modulus=equilibrium_shear,ogden_alpha=equilibrium_alpha,dhat=dhat,local_spacing=local_spacing,
         surface_spacing=surface_spacing,nose_facets=nose_facets,inclination=angle,tip_radius=tip_radius,
         fine_halfwidth=fine_halfwidth,max_iterations=max_iterations,predictor=predictor,
-        friction_globalization=friction_globalization,hessian_mode='regularized',element='p1',
+        friction_globalization=friction_globalization,hessian_mode='regularized',element=element,
         blade_spacing=blade_spacing,blade_thickness=blade_thickness,blade_angle=blade_angle,
         blade_shape=blade_shape,friction_velocity_mm_s=friction_velocity_mm_s,
         coarse_spacing=coarse_spacing,contact_layer_depth=contact_layer_depth,reference_layout=reference_layout,size_gradient=size_gradient,

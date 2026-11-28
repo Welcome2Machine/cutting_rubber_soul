@@ -1,8 +1,8 @@
 """Read-only observation operators between saved FE states and fixed-ID video.
 
 This module does not solve FE, recalibrate a camera, or certify material identity.
-It keeps the original acquisition order and samples the same reference triangle
-and barycentric weights throughout a comparison.
+It keeps the original acquisition order and samples the same reference element
+and FE shape weights throughout a comparison.
 """
 from __future__ import annotations
 
@@ -85,6 +85,12 @@ def _read_fe(path):
             raise ValueError("FE triangles must contain integer node indices")
         if triangles.size == 0 or triangles.min() < 0 or triangles.max() >= len(reference):
             raise ValueError("FE triangle index outside the reference mesh")
+        if "quadrilaterals" in mesh:
+            from projects.softmodeling.prototype.quadrilateral import view_triangles
+            cells = np.asarray(mesh["quadrilaterals"])
+            if (cells.ndim != 2 or cells.shape[1] != 4 or not np.issubdtype(cells.dtype, np.integer)
+                    or not np.array_equal(view_triangles(cells), triangles)):
+                raise ValueError("Q4 connectivity differs from the drawing triangles")
         for frame in qualified_frames:
             positions = np.asarray(frame["positions"], float)
             if positions.shape != reference.shape or not np.isfinite(positions).all():
@@ -111,20 +117,26 @@ def _load_video(path):
     return load_fixed_id(path)
 
 
-def _map_points(reference, triangles, points):
+def _map_points(reference, triangles, points, *, quadrilaterals=None):
     """Locate once in the actual accepted mesh; outside points stay unmapped."""
     from matplotlib.tri import Triangulation
     reference, triangles, points = np.asarray(reference, float), np.asarray(triangles, int), np.asarray(points, float)
     tri_index = np.full(len(points), -1, int)
-    weights = np.full((len(points), 3), np.nan)
+    weights = np.full((len(points), 4 if quadrilaterals is not None else 3), np.nan)
     finite = np.isfinite(points).all(axis=1)
     triangulation = Triangulation(reference[:, 0], reference[:, 1], triangles)
     tri_index[finite] = triangulation.get_trifinder()(points[finite, 0], points[finite, 1])
     valid = tri_index >= 0
-    vertices = reference[triangles[tri_index[valid]]]
-    matrices = np.stack((vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0]), axis=2)
-    uv = np.linalg.solve(matrices, (points[valid] - vertices[:, 0])[..., None])[..., 0]
-    weights[valid] = np.column_stack((1 - uv.sum(axis=1), uv))
+    if quadrilaterals is None:
+        vertices = reference[triangles[tri_index[valid]]]
+        matrices = np.stack((vertices[:, 1] - vertices[:, 0], vertices[:, 2] - vertices[:, 0]), axis=2)
+        uv = np.linalg.solve(matrices, (points[valid] - vertices[:, 0])[..., None])[..., 0]
+        weights[valid] = np.column_stack((1 - uv.sum(axis=1), uv))
+    else:
+        from projects.softmodeling.prototype.quadrilateral import interpolation_weights
+        tri_index[valid] //= 2
+        vertices = reference[quadrilaterals[tri_index[valid]]]
+        weights[valid] = interpolation_weights(vertices, points[valid])
     if not np.allclose(weights[valid].sum(axis=1), 1, atol=1e-12):
         raise ValueError("Barycentric weights do not sum to one")
     if np.any(weights[valid] < -1e-9):
@@ -324,7 +336,9 @@ def compare(fe_bundle, video_package, output_dir, options=None):
     observed = displacement @ Q.T
     xref = np.asarray(reference["positions"], float)
     triangles = np.asarray(bundle["mesh"]["triangles"], int)
-    tri_index, weights = _map_points(xref, triangles, registered)
+    quads = bundle["mesh"].get("quadrilaterals")
+    cells = triangles if quads is None else np.asarray(quads,int)
+    tri_index, weights = _map_points(xref, triangles, registered, quadrilaterals=None if quads is None else cells)
     mapped = tri_index >= 0
     finite = np.isfinite(observed).all(axis=2) & np.isfinite(registered).all(axis=1)[None, :]
     endpoint &= finite
@@ -354,7 +368,7 @@ def compare(fe_bundle, video_package, output_dir, options=None):
         raise ValueError("No shared video/qualified-FE depth window")
     support = continuous if mode == "continuous" else endpoint
     cohort = mapped & np.all(support[eligible], axis=0) if mode == "continuous" else mapped
-    predicted_saved = [_sample(xref, np.asarray(f["positions"], float), triangles, tri_index, weights) for f in fe_frames]
+    predicted_saved = [_sample(xref, np.asarray(f["positions"], float), cells, tri_index, weights) for f in fe_frames]
     observations, frame_rows, predictions, masks = [], [], [], []
     capture_times = np.asarray(video.get("capture_time_from_contact_s", np.full(count, np.nan)), float)
     if capture_times.shape != (count,):
@@ -398,7 +412,8 @@ def compare(fe_bundle, video_package, output_dir, options=None):
     _csv(output_dir / "points.csv", (dict(point_id=int(point_ids[i]), video_reference_y_mm=points[i, 0],
         video_reference_z_mm=points[i, 1], registered_y_mm=registered[i, 0], registered_z_mm=registered[i, 1]) for i in range(point_count)))
     _csv(output_dir / "mapping.csv", (dict(point_id=int(point_ids[i]), mapped=bool(mapped[i]),
-        triangle_index=int(tri_index[i]) if mapped[i] else None, b0=weights[i, 0], b1=weights[i, 1], b2=weights[i, 2],
+        **{('triangle_index' if quads is None else 'quadrilateral_index'):int(tri_index[i]) if mapped[i] else None},
+        **{f'b{j}':value for j,value in enumerate(weights[i])},
         reason="inside_reference_accepted_mesh" if mapped[i] else "outside_reference_domain_or_nonfinite") for i in range(point_count)))
     _csv(output_dir / "cohorts.csv", (dict(point_id=int(point_ids[i]), mapped=bool(mapped[i]), selected=bool(cohort[i]),
         membership="fixed_across_comparison_window" if mode == "continuous" else "endpoint_selection_per_frame",
@@ -445,7 +460,7 @@ def compare(fe_bundle, video_package, output_dir, options=None):
                     reference=dict(kind="accepted_fe_state", fe_state_index=ref_index, fe_depth_mm=reference["depth_mm"],
                                    video_source_frame=int(source_frames[0]), fe_tip_yz_mm=fe_tip.tolist(),
                                    position_rule="Q @ video_contact_image_position + translation",
-                                   displacement_rule="same fixed barycentric weights applied to x_FE(t)-x_FE(reference)"),
+                                   displacement_rule=("same fixed barycentric weights" if quads is None else "same four fixed bilinear Q4 weights")+" applied to x_FE(t)-x_FE(reference)"),
                     units=dict(position="mm", displacement="mm", depth="mm; downward-positive blade travel", force="N"),
                     video_calibration=dict(scale_um_per_px=metadata.get("scale_um_per_px"), scale_status=metadata.get("scale_status"),
                                            coordinates=metadata.get("coordinates"), time=metadata.get("time"),

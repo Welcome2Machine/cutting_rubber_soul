@@ -180,8 +180,34 @@ class FEMMesh:
     seam_nodes: np.ndarray
     side_of_node: np.ndarray
 
+    quadrilaterals: np.ndarray | None = None
+
+    @property
+    def cells(self):
+        return self.triangles if self.quadrilaterals is None else self.quadrilaterals
+
+    @cached_property
+    def integration_nodes(self):
+        return self.triangles if self.quadrilaterals is None else self.quadrilaterals.repeat(4, axis=0)
+
+    @cached_property
+    def corner_gradients(self):
+        if self.quadrilaterals is None:
+            return self.bulk_data[1]
+        from .quadrilateral import CORNERS, reference_data
+        return reference_data(self.reference_xy[self.quadrilaterals], CORNERS)[1]
+
+    def displacement_gradients(self, u, *, corners=False):
+        grad = self.corner_gradients if corners else self.bulk_data[1]
+        return np.einsum('eai,eaJ->eiJ', u.reshape(-1,2)[self.integration_nodes], grad)
+
     @cached_property
     def bulk_data(self):
+        if self.quadrilaterals is not None:
+            from .quadrilateral import GAUSS, reference_data
+            areas, gradients = reference_data(self.reference_xy[self.quadrilaterals], GAUSS)
+            dofs = (2*self.integration_nodes[:, :, None]+np.arange(2)).reshape(-1,8)
+            return areas, gradients, dofs
         x = self.reference_xy[self.triangles]
         dm = np.stack((x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=2)
         areas = np.linalg.det(dm) / 2.0

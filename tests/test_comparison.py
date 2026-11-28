@@ -222,3 +222,17 @@ def test_first_window_exit_permanently_cuts_off_later_frames(tmp_path, monkeypat
     assert [r["status"] for r in rows] == ["sampled_saved_states", "sampled_saved_states", first_reason, "after_cutoff"]
     assert [r["used_point_count"] for r in rows] == ["2", "2", "0", "0"]
     assert result["validation"]["selected_cohort_points"] == 2
+
+
+def test_q4_comparison_uses_four_fixed_material_weights():
+    from softcut_solution.comparison import _map_points, _sample
+    ref = np.array([[0.,0.], [1.,0.], [1.,1.], [0.,1.]])
+    tri = np.array([[0,1,2], [0,2,3]])
+    cells = np.arange(4)[None]
+    indices, weights = _map_points(ref, tri, [[.3,.6], [2.,2.]], quadrilaterals=cells)
+    assert indices.tolist() == [0,-1]
+    moved = ref.copy()
+    moved[2, 0] += .4
+    u = _sample(ref, moved, cells, indices, weights)
+    np.testing.assert_allclose(u[0],[.4*.3*.6,0.])
+    assert np.isnan(u[1]).all()

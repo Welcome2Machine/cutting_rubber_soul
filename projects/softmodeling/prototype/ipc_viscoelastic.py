@@ -8,7 +8,7 @@ a physically accepted load step commits it. Geometric cutbacks reduce real dt.
 from dataclasses import replace
 import numpy as np
 from mechanics.finite_strain import response
-from .material import from_config
+from .material import from_config, integrate_bulk
 from .ipc_reference import IPCProblem
 
 
@@ -21,8 +21,6 @@ class ViscoelasticProblem(IPCProblem):
         if not all(np.isfinite(x) and x>0 for x in
                    (maxwell_shear,relaxation_s,loading_rate)):
             raise ValueError('Explicit positive Maxwell shear, time and loading rate required')
-        if kwargs.get('element','p1')!='p1':
-            raise ValueError('This candidate requires P1')
         if not np.isfinite(kwargs.get('mu',.35)) or kwargs.get('mu',.35)<0:
             raise ValueError('Coulomb coefficient must be finite and nonnegative')
         if bulk_modulus is not None and (not np.isfinite(bulk_modulus) or bulk_modulus<=0):
@@ -43,7 +41,7 @@ class ViscoelasticProblem(IPCProblem):
                               alpha_ov=(2.,),relaxation_s=float(relaxation_s),
                               viscous_flow='isochoric_maxwell',volumetric=volumetric)
         self.loading_rate=float(loading_rate)
-        self.material_metric=np.tile(np.eye(3),(len(self.mesh.triangles),1,1))
+        self.material_metric=np.tile(np.eye(3),(len(self.mesh.integration_nodes),1,1))
         self.previous_material_metric=self.material_metric.copy()
         self.material_dt=None
         self.material_dissipation=0.
@@ -52,7 +50,7 @@ class ViscoelasticProblem(IPCProblem):
         if self.material_dt is None or self.material_dt<=0:
             raise ValueError('Material increment not prepared')
         u=x[:self.n]-self.mesh.reference_xy
-        F=np.eye(2)+np.einsum('eai,eaJ->eiJ',u[self.mesh.triangles],self.grad)
+        F=np.eye(2)+self.mesh.displacement_gradients(u)
         return self.constitutive_response(F,tangent=tangent)
 
     def constitutive_response(self,F,*,tangent):
@@ -77,17 +75,11 @@ class ViscoelasticProblem(IPCProblem):
         return {key:np.concatenate([b[key] for b in batches],axis=0) for key in batches[0]}
 
     def material_bulk(self,u,*,with_tangent=True):
-        areas,gradients,dofs=self.mesh.bulk_data
-        F=np.eye(2)+np.einsum('eai,eaJ->eiJ',u.reshape(-1,2)[self.mesh.triangles],gradients)
+        areas=self.mesh.bulk_data[0]
+        F=np.eye(2)+self.mesh.displacement_gradients(u)
         q=self.constitutive_response(F,tangent=with_tangent)
         volumes=areas*self.config.width_mm
-        r=np.einsum('e,eiJ,eaJ->eai',volumes,q['P'],gradients).reshape(-1,6)
-        k=None
-        if with_tangent:
-            C=q['tangent'].reshape(-1,2,2,2,2)
-            k=np.einsum('e,eaJ,eiJkL,ebL->eaibk',volumes,gradients,C,gradients,
-                        optimize=True).reshape(-1,6,6)
-        return r,k,dofs,float(volumes@q['incremental_potential']),float(q['J'].min())
+        return integrate_bulk(self.mesh,u,q,volumes,'incremental_potential',with_tangent)
 
     def acceptance(self,x,depth,iterations,outer_iterations):
         original_batch = getattr(self, 'material_batch_size', 0)
@@ -149,7 +141,8 @@ class ViscoelasticProblem(IPCProblem):
         return value,record
 
     def checkpoint_data(self):
-        return dict(**(dict(epsilon_u_mm=self.friction_smoothing_mm,epsilon_v_mm_s=self.friction_velocity_mm_s) if self.friction_velocity_mm_s is not None else {}),
+        return dict(**({'quadrilaterals':self.mesh.quadrilaterals} if self.mesh.quadrilaterals is not None else {}),
+                    **(dict(epsilon_u_mm=self.friction_smoothing_mm,epsilon_v_mm_s=self.friction_velocity_mm_s) if self.friction_velocity_mm_s is not None else {}),
                     material_metric=self.material_metric,
                     previous_material_metric=self.previous_material_metric,
                     material_dt_s=self.material_dt,
@@ -205,6 +198,8 @@ class ViscoelasticProblem(IPCProblem):
                               atol=self.blade_boundary_roundoff_tolerance(depth))
                            if incremental_blade_positions is None else
                            np.array_equal(positions[self.n:],incremental_blade_positions))
+            if self.mesh.quadrilaterals is not None:
+                np.testing.assert_array_equal(state['quadrilaterals'], self.mesh.quadrilaterals)
             if (not np.array_equal(state['reference_xy'],self.rest)
                     or not np.array_equal(state['triangles'],self.mesh.triangles)
                     or not np.array_equal(positions[self.mesh.bottom_nodes],self.rest[self.mesh.bottom_nodes])

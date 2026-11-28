@@ -658,7 +658,7 @@ def main():
         exploratory=purpose=='exploratory_long'
         if exploratory and (args.short_evidence or not args.observation_protocol or settings.get('require_window_review')):
             parser.error('Exploration uses independent SA and separate accuracy qualification')
-        allowed={'blade_shape','tip_radius','blade_thickness','blade_angle','dhat','nose_facets',
+        allowed={'element','blade_shape','tip_radius','blade_thickness','blade_angle','dhat','nose_facets',
                  'local_spacing','surface_spacing','fine_halfwidth','coarse_spacing','contact_layer_depth','reference_layout','size_gradient','drop_s',
                  'preparation_clearance_mm','friction_velocity_mm_s','enforce_physical_chord',
                  'minimum_increment_mm','blade_spacing','friction_globalization','predictor','max_iterations',
@@ -711,7 +711,7 @@ def main():
                 raise ValueError('Invalid iteration limit: '+name)
             if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v)
                    or v<0 or (v==0 and k!='contact_layer_depth')
-                   for k,v in opts.items() if k not in ('blade_shape','parent_chord_search','enforce_physical_chord','predictor','friction_globalization','reference_layout')):
+                   for k,v in opts.items() if k not in ('element','blade_shape','parent_chord_search','enforce_physical_chord','predictor','friction_globalization','reference_layout')):
                 raise ValueError('Invalid numerical setting: '+name)
             if 'reference_layout' in opts:
                 layout_path=(path.parent/opts['reference_layout']).resolve()
@@ -841,7 +841,7 @@ def main():
                 manifest['input_sha256'].update(verify_case(directory))
                 job['resume_source']=str(directory)
             import numpy as np
-            points=host.mesh.reference_xy[host.mesh.triangles]
+            points=host.mesh.reference_xy[host.mesh.cells]
             edges=np.roll(points,-1,axis=1)-points
             lengths=np.linalg.norm(edges,axis=2)
             cosines=np.sum(edges*np.roll(-edges,1,axis=1),axis=2)/(lengths*np.roll(lengths,1,axis=1))

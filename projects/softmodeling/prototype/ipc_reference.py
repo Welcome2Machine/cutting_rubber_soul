@@ -24,7 +24,7 @@ from scipy.sparse.linalg import spsolve, splu, eigsh, LinearOperator, ArpackNoCo
 from threadpoolctl import threadpool_limits
 from run_support import write_json, save_npz, source_hashes, compute_process_policy
 from .model_config import FEMConfig, local_to_lab, _rotation_vectors
-from .geometry import GeometryOptions, intact_mesh, blade_boundary_vertices,subdivide_blade,rounded_outline
+from .geometry import GeometryOptions, intact_mesh, mesh_boundary, blade_boundary_vertices,subdivide_blade,rounded_outline
 from .material import bulk
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -225,8 +225,8 @@ class IPCProblem:
         if geometry:
             self.config = replace(self.config, **geometry)
         self.config.validate()
-        if element != "p1":
-            raise ValueError("The maintained cutting model uses P1 triangles")
+        if element not in ("p1", "q4"):
+            raise ValueError("Choose P1 triangles or Q4 quadrilaterals")
         if case == "patch":
             self.config = replace(
                 self.config,
@@ -246,14 +246,11 @@ class IPCProblem:
             reference_layout=reference_layout, size_gradient=size_gradient,
             tip_radius_mm=tip_radius,
         )
-        self.element = "p1"
+        self.element = element
         self.mesh, _ = intact_mesh(
-            self.config, self.options, fine_halfwidth_mm=self.fine_halfwidth
+            self.config, self.options, fine_halfwidth_mm=self.fine_halfwidth, element=element
         )
-        tri = self.mesh.triangles
-        edges = np.sort(np.vstack((tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]])), axis=1)
-        edges, counts = np.unique(edges, axis=0, return_counts=True)
-        edges = edges[counts == 1]
+        edges = mesh_boundary(self.mesh.cells)
         self.enrichment = None  # Retained for old P1 observer compatibility.
         self.nodal_volume = None
         self.start = -2 * dhat / max(np.cos(np.deg2rad(self.config.inclination_deg)), 0.1)
@@ -432,10 +429,11 @@ class IPCProblem:
         if limit is not None and time.monotonic() >= limit:
             raise IPCSolveTimeout('IPC physical path attempt wall budget')
         phase_start = time.perf_counter()
-        F = np.eye(2) + np.einsum(
-            "eai,eaJ->eiJ", (x[: self.n] - self.mesh.reference_xy)[self.mesh.triangles], self.grad
-        )
-        D = np.einsum("eai,eaJ->eiJ", direction[: self.n][self.mesh.triangles], self.grad)
+        # For a bilinear cell the spatial determinant of the isoparametric map
+        # is affine on the parent square. Its four corner signs suffice; along
+        # a linear time chord each corner determinant is quadratic.
+        F = np.eye(2) + self.mesh.displacement_gradients(x[:self.n]-self.mesh.reference_xy, corners=True)
+        D = self.mesh.displacement_gradients(direction[:self.n], corners=True)
         j_fraction = determinant_step(F, D)
         self._record_phase('positive_j', phase_start)
         phase_start = time.perf_counter()

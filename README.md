@@ -1,6 +1,6 @@
 # SoftCut Solution · 橡胶斜向压入研究
 
-**当前入口：2026-11-28，京都大学 System B。** 服务器接手无断裂 A/R20 数值可信度与 sliding amount（SA）研究，本地 agent 暂停。活动分支为 `codex/deformation-sliding-baseline`，工作根由用户启动提示词指定，以 `<USER_WORK_ROOT>` 表示。旧分支名、历史轮次和 3 mm 任务不构成本轮指令。
+**当前入口：2026-11-29，京都大学 System B。** 服务器接手无断裂 A/R20 数值可信度与 sliding amount（SA）研究，本地 agent 暂停。活动分支为 `codex/deformation-sliding-baseline`，工作根由用户启动提示词指定，以 `<USER_WORK_ROOT>` 表示。旧分支名、历史轮次和 3 mm 任务不构成本轮指令。
 
 ## 新 agent 只需先读这些
 
@@ -15,14 +15,14 @@
 
 研究完整橡胶在斜面支撑上的竖直压入，先验证力、材料变形、摩擦与接触地址的数值可信度，再分析滑移成因及切割定位。SA 是当前接触位置对应的**原材料表面坐标减初始下刀坐标**，不同于材料位移或累计界面滑程。
 
-33° 的严格 H0/H1/H2 均有 101 个独立审查态到 0.25 mm。细两档的竖向力和固定材料点位移达到空间差异目标，水平力 RMS 差 8.08%，独立刀鼻地址集合最大差 9.56 µm。深窗暂按探索用途运行。57° 严格历史在 0.0625 mm 的局部停滞已通过一个真实半步及随后三个连续接受态解决。上一项严格 H1 短作业审查至 0.155 mm，在尝试 0.1575 mm 时耗尽预算。本批四条独立的 2.000 mm 长验证复用各自的严格历史，沿用原生力和连续路径验收。[当前状态与作业控制](projects/softmodeling/docs/research_status.md)
+本批使用三细边接一粗边的共节点 Q4 网格，在刀尖附近布置密方格，向基座和远端逐级变粗。A/R20 双刃在 33°、45°、57° 各有两档独立轨迹，目标为 2.000 mm。历史 P1 的两条 33° 轨迹均已审查至 2 mm，57° 两档分别止于 0.1578125 和 0.15421875 mm。[当前结果、精度与作业控制](projects/softmodeling/docs/research_status.md)
 
 ## 代码地图
 
 | 路径 | 职责 | 本轮处理 |
 |---|---|---|
 | `projects/softmodeling/mechanics/` | 材料能量、应力、切线与 Maxwell 更新 | 保持模型；按具体证据修数值实现 |
-| `projects/softmodeling/prototype/` | P1、几何、IPC、平衡、历史及 SA | 本轮核心 |
+| `projects/softmodeling/prototype/` | P1/Q4、几何、IPC、平衡、历史及 SA | 本轮核心 |
 | `projects/softmodeling/tools/` | 单算例、有限队列、验证与导出 | 复用现有入口 |
 | `projects/softmodeling/workbench/` | 标准结果与图形显示 | 使用真实接受态 |
 | `softcut_solution/` | FE／视频统一界面与接口 | 本轮不扩展平台 |

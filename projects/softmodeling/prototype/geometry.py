@@ -154,9 +154,19 @@ def optimize_reference_layout(sn, triangles, deformed_samples, movable, step_mm)
     return layout
 
 
-def intact_mesh(config, options, *, fine_halfwidth_mm=None):
+def intact_mesh(config, options, *, fine_halfwidth_mm=None, element="p1"):
     config.validate()
     options.validate(config)
+    if element == 'q4':
+        from .quadrilateral import graded_squares, view_triangles
+        sn, cells = graded_squares(config, options, fine_halfwidth_mm)
+        mesh = FEMMesh(local_to_lab(sn,config), sn, view_triangles(cells), np.empty((0,2),int),
+                       np.empty(0), np.flatnonzero(np.isclose(sn[:,1],0)), np.empty(0,int),
+                       np.zeros(len(sn),int), quadrilaterals=cells)
+        boundary = mesh_boundary(cells)
+        return mesh, boundary[~np.all(np.isclose(sn[boundary,1],0),axis=1)]
+    if element != 'p1':
+        raise ValueError('Unsupported intact displacement element')
     def grid(a, b, h):
         return np.linspace(a, b, int(np.ceil((b-a)/h))+1)
     s = grid(0, config.length_mm, config.mesh_size_mm)
@@ -230,11 +240,15 @@ def intact_mesh(config, options, *, fine_halfwidth_mm=None):
         xy = local_to_lab(sn, config)
     mesh = FEMMesh(xy,sn,tri,np.empty((0,2),int),np.empty(0),
                    np.flatnonzero(np.isclose(sn[:,1],0)),np.empty(0,int),np.zeros(len(sn),int))
-    edges = np.sort(np.concatenate((tri[:,[0,1]],tri[:,[1,2]],tri[:,[2,0]])),axis=1)
-    unique, count = np.unique(edges,axis=0,return_counts=True)
-    boundary = unique[count == 1]
+    boundary = mesh_boundary(tri)
     boundary = boundary[~np.all(np.isclose(sn[boundary,1],0),axis=1)]
     return mesh, boundary
+
+
+def mesh_boundary(cells):
+    edges = np.stack((cells, np.roll(cells,-1,axis=1)), axis=-1).reshape(-1,2)
+    unique, counts = np.unique(np.sort(edges,axis=1),axis=0,return_counts=True)
+    return unique[counts == 1]
 
 
 def blade_boundary_vertices(config, options, depth):

@@ -56,7 +56,7 @@ def _material_parameters(material):
 
 
 def saved_state_fields(reference, positions, triangles, metric, material, *, include_mechanics=False):
-    """Return unsmoothed P1 fields and stored energy density, without integration.
+    """Return fields, stored energy density and area weights at native material points.
 
     Cauchy stress = J^(-5/3) [Ge dev(FF^T) + Gv dev(F A F^T)]
                    + volumetric pressure I, with F33=1 and det(A)=1.
@@ -68,9 +68,11 @@ def saved_state_fields(reference, positions, triangles, metric, material, *, inc
                      np.asarray(triangles, dtype=int), np.asarray(metric, dtype=float))
     if X.ndim != 2 or X.shape[1] != 2 or x.shape != X.shape or not np.isfinite([X, x]).all():
         raise ValueError("Expected finite body reference and current xy arrays")
-    if tri.ndim != 2 or tri.shape[1] != 3 or not len(tri) or tri.min() < 0 or tri.max() >= len(X):
-        raise ValueError("Invalid body triangle indices")
-    if A.shape != (len(tri), 3, 3) or not np.isfinite(A).all():
+    if tri.ndim != 2 or tri.shape[1] not in (3,4) or not len(tri) or tri.min() < 0 or tri.max() >= len(X):
+        raise ValueError("Invalid body cell indices")
+    q4 = tri.shape[1] == 4
+    count = len(tri)*(4 if q4 else 1)
+    if A.shape != (count, 3, 3) or not np.isfinite(A).all():
         raise ValueError("Missing/invalid committed material metric")
     if (not np.allclose(A, A.transpose(0, 2, 1), atol=1e-12, rtol=1e-10)
             or np.min(np.linalg.eigvalsh(A)) <= 0 or np.max(np.abs(np.linalg.det(A) - 1)) > 1e-8):
@@ -78,11 +80,17 @@ def saved_state_fields(reference, positions, triangles, metric, material, *, inc
     def edges(points):
         return np.stack((points[tri[:, 1]] - points[tri[:, 0]],
                          points[tri[:, 2]] - points[tri[:, 0]]), axis=-1)
-    Dm = edges(X)
-    if np.any(np.linalg.det(Dm) <= 0):
-        raise ValueError("Non-positive reference element area")
-    F = np.broadcast_to(np.eye(3), (len(tri), 3, 3)).copy()
-    F[:, :2, :2] = edges(x) @ np.linalg.inv(Dm)
+    F = np.broadcast_to(np.eye(3), (count, 3, 3)).copy()
+    if q4:
+        from prototype.quadrilateral import GAUSS, reference_data
+        areas, grad = reference_data(X[tri], GAUSS)
+        F[:, :2, :2] += np.einsum('eai,eaJ->eiJ', (x-X)[tri.repeat(4,axis=0)], grad)
+    else:
+        Dm = edges(X)
+        areas = .5*np.linalg.det(Dm)
+        if np.any(areas <= 0):
+            raise ValueError("Non-positive reference element area")
+        F[:, :2, :2] = edges(x) @ np.linalg.inv(Dm)
     J = np.linalg.det(F)
     if np.any(J <= 0):
         raise ValueError("Non-positive saved deformation Jacobian")
@@ -120,7 +128,7 @@ def saved_state_fields(reference, positions, triangles, metric, material, *, inc
                       nonequilibrium_density_MPa=nonequilibrium)
     if not all(np.isfinite(value).all() for value in fields.values()):
         raise ValueError("Non-finite reconstructed fields")
-    return fields, energy, .5 * np.linalg.det(Dm)
+    return fields, energy, areas
 
 
 def _qualified_prefix(report, audit):
@@ -180,6 +188,22 @@ def triangle_shape(points):
                 edge_ratio=lengths.max(axis=1)/lengths.min(axis=1), cond_D=np.linalg.cond(matrix))
 
 
+def cell_shape(points):
+    if points.shape[1] == 3:
+        return triangle_shape(points)
+    edges = np.roll(points,-1,axis=1)-points
+    prev = -np.roll(edges,1,axis=1)
+    matrix = np.stack((edges,prev),axis=-1)
+    lengths = np.linalg.norm(edges,axis=2)
+    scale = lengths*np.roll(lengths,1,axis=1)
+    scaled_j = np.linalg.det(matrix)/scale
+    if scaled_j.min() <= 0:
+        raise ValueError('Inverted or collapsed quadrilateral corner')
+    cosine = np.sum(edges*prev,axis=2)/scale
+    return dict(q=scaled_j.min(axis=1), min_angle_deg=np.degrees(np.arccos(cosine.clip(-1,1))).min(axis=1),
+                edge_ratio=lengths.max(axis=1)/lengths.min(axis=1),cond_D=np.linalg.cond(matrix).max(axis=1))
+
+
 def _region_quality(ids, fields, shape, centroids, areas, energy):
     J = fields['J'][ids]
     weights = areas[ids]
@@ -187,6 +211,8 @@ def _region_quality(ids, fields, shape, centroids, areas, energy):
     cdf = np.cumsum(weights[order]) / weights.sum()
     stats = dict(elements=len(ids), J_min=float(J.min()), J_reference_area_mean=float(np.average(J, weights=weights)),
                  J_volume_p01_p05_p50=J[order[np.searchsorted(cdf, [.01, .05, .5])]].tolist())
+    if 'corner_J_min' in shape:
+        stats['Q4_corner_J_min'] = float(shape['corner_J_min'][ids].min())
     stored = weights @ energy[ids]
     stats['below_J'] = {}
     for threshold in (.9, .5, .2):
@@ -226,8 +252,8 @@ def export_case(source, output, *, max_frames=11, movie=False, audit_path=None, 
     depths = np.asarray([s["depth_mm"] for s in steps], float)
     if not np.isfinite(depths).all() or np.any(np.diff(depths) <= 0):
         raise ValueError("Accepted depths must be finite and strictly increasing")
-    if report.get("discretization", {}).get("element", "p1") != "p1":
-        raise ValueError("Only saved P1 fields are supported")
+    if report.get("discretization", {}).get("element", "p1") not in ("p1","q4"):
+        raise ValueError("Unknown saved displacement element")
     signature = report.get("signature", {})
     material = signature.get("material", {})
     _material_parameters(material)
@@ -320,25 +346,49 @@ def export_case(source, output, *, max_frames=11, movie=False, audit_path=None, 
             X, x = reference[:count], positions[:count]
             if not np.isclose(float(state["depth_mm"]), depths[index], rtol=0, atol=1e-12):
                 raise ValueError("Saved state depth differs from accepted record")
-            fields, energy, areas = saved_state_fields(X, x, tri, state["material_metric"], material)
+            quads = state.get('quadrilaterals')
+            cells = tri if quads is None else quads
+            fields, energy, areas = saved_state_fields(X, x, cells, state["material_metric"], material)
+            certified_min = fields['J'].min()
+            if quads is not None:
+                from prototype.quadrilateral import CORNERS, reference_data, view_triangles
+                np.testing.assert_array_equal(tri, view_triangles(quads))
+                if hashlib.sha256(quads.tobytes()).hexdigest() != signature.get('quadrilaterals_sha256'):
+                    raise ValueError('Saved Q4 cells differ from the accepted signature')
+                if mesh is None:
+                    _, corner_grad = reference_data(X[quads], CORNERS)
+                corner_F = np.eye(2) + np.einsum('eai,eaJ->eiJ',(x-X)[quads.repeat(4,axis=0)],corner_grad)
+                corner_J = np.linalg.det(corner_F).reshape(-1,4)
+                certified_min = corner_J.min()
+                w = areas.reshape(-1,4)
+                areas = w.sum(axis=1)
+                energy = (w*energy.reshape(-1,4)).sum(axis=1)/areas
+                for key in fields.keys()-{'displacement_mm'}:
+                    fields[key] = (w*fields[key].reshape(-1,4)).sum(axis=1)/areas
             if mesh is None:
                 base_X, base_tri = X, tri
                 if dense_roi:
                     tracker = TipContactTracker(reference, tri, count, config, dhat, facets, signature.get('blade_landmarks'))
                     definition = tracker.fixed_material_definition()
-                    centers = X[tri].mean(axis=1)
+                    centers = X[cells].mean(axis=1)
                     in_roi = ((np.abs(centers @ tracker.es - tracker.origin) <= .5) &
                               (centers @ tracker.en >= config['height_mm'] - .5))
                     elements = np.flatnonzero(in_roi)
                     if not elements.size:
                         raise ValueError('No triangles in the fixed reference surface region')
-                    nodes, local_tri = np.unique(tri[elements].ravel(), return_inverse=True)
-                    ref_shape = triangle_shape(X[tri])
-                    mesh = dict(reference_positions=X[nodes].tolist(), triangles=local_tri.reshape(-1,3).tolist(),
+                    nodes, ids = np.unique(cells[elements].ravel(), return_inverse=True)
+                    local_cells = ids.reshape(-1,cells.shape[1])
+                    local_tri = view_triangles(local_cells) if quads is not None else local_cells
+                    ref_shape = cell_shape(X[cells])
+                    mesh = dict(reference_positions=X[nodes].tolist(), triangles=local_tri.tolist(),
                                 node_ids=nodes.tolist(), element_ids=elements.tolist(),
                                 reference_shape={k:v[elements].tolist() for k,v in ref_shape.items()})
                 else:
+                    local_cells = cells
                     mesh = dict(reference_positions=X.tolist(), triangles=tri.tolist())
+                if quads is not None:
+                    mesh.update(quadrilaterals=local_cells.tolist(),triangle_role='display only',
+                                field_sampling='reference-area mean of four Gauss values per Q4; identical on both display faces')
             elif not np.array_equal(base_X, X) or not np.array_equal(base_tri, tri):
                 raise ValueError("Selected states do not share an identical reference mesh")
             outline = report.get("blade_discretization", {}).get("outline_vertex_count")
@@ -363,22 +413,26 @@ def export_case(source, output, *, max_frames=11, movie=False, audit_path=None, 
                 evidence = tracker.nose_support_evidence(sa, steps[index].get('nose_native_candidates', []),
                                                          positions, previous, dt, prior,
                                                          series[index-1]['nose_support'] if index else None)
-                shape = triangle_shape(x[tri])
+                shape = cell_shape(x[cells])
                 # Plane strain adds a third unit stretch. In-plane singular values
                 # are computed separately for the in-plane condition number.
-                D = np.stack((x[tri[:,1]]-x[tri[:,0]], x[tri[:,2]]-x[tri[:,0]]), axis=2)
-                if index == 0:
-                    inv_ref = np.linalg.inv(np.stack((X[tri[:,1]]-X[tri[:,0]], X[tri[:,2]]-X[tri[:,0]]), axis=2))
-                shape['cond_F'] = np.linalg.cond(D @ inv_ref)
+                if quads is not None:
+                    shape['cond_F'] = np.linalg.cond(corner_F).reshape(-1,4).max(axis=1)
+                    shape['corner_J_min'] = corner_J.min(axis=1)
+                else:
+                    D = np.stack((x[tri[:,1]]-x[tri[:,0]], x[tri[:,2]]-x[tri[:,0]]), axis=2)
+                    if index == 0:
+                        inv_ref = np.linalg.inv(np.stack((X[tri[:,1]]-X[tri[:,0]], X[tri[:,2]]-X[tri[:,0]]), axis=2))
+                    shape['cond_F'] = np.linalg.cond(D @ inv_ref)
                 series[index].update(state_id=index, state_file=f'states/{index:04d}.npz', state_sha256=sha,
                     fx_N=series[index]['fy_N'], SA_signed_mm=sa['SA_signed_mm'], sliding_amount=sa,
                     nose_support=evidence, fixed_material=fixed,
                     reference_surface_roi=_region_quality(elements, fields, shape, centers, areas, energy),
-                    whole_body=_region_quality(np.arange(len(tri)), fields, shape, centers, areas, energy),
+                    whole_body=_region_quality(np.arange(len(cells)), fields, shape, centers, areas, energy),
                     iterations=steps[index]['iterations'], load_step=steps[index]['load_step'],
                     contact_accounting=steps[index]['contact_accounting'], barrier_energy_Nmm=steps[index]['barrier_energy_n_mm'],
                     work=observations[index].get('work'), epsilon_u_mm=steps[index]['epsilon_u_mm'])
-        if not np.isclose(fields["J"].min(), steps[index]["min_j"], atol=1e-10, rtol=1e-9):
+        if not np.isclose(certified_min, steps[index]["min_j"], atol=1e-10, rtol=1e-9):
             raise ValueError("Reconstructed minimum J differs from accepted state")
         width = float(signature["config"]["width_mm"])
         stored = float(width * (areas @ energy))
@@ -393,6 +447,8 @@ def export_case(source, output, *, max_frames=11, movie=False, audit_path=None, 
                           displacement_mm=fields['displacement_mm'][nodes])
             x = x[nodes].round(7)
             fields = {key: value.round(7) for key, value in fields.items()}
+        if quads is not None:
+            fields = {key:value if key=='displacement_mm' else value.repeat(2) for key,value in fields.items()}
         frames.append(dict(index=index, depth_mm=float(depths[index]), positions=x.tolist(), blade=blade,
                            fields={key: value.tolist() for key, value in fields.items()},
                            tip_contact=observations[index].get("tip_contact"),

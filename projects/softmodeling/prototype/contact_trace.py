@@ -276,14 +276,28 @@ def export_trace(source, output, *, qualified_prefix=False, audit_path=None, man
                     np.testing.assert_allclose(start, declared_start, atol=1e-9, rtol=0)
                 np.testing.assert_allclose(start, tracker.metadata['initial_depth_mm'], atol=1e-9, rtol=0)
                 prior_depth = start
-                dm = np.stack((reference[triangles[:, 1]]-reference[triangles[:, 0]],
-                               reference[triangles[:, 2]]-reference[triangles[:, 0]]), axis=2)
-                reference_det = np.linalg.det(dm)
-                if np.any(reference_det == 0):
-                    raise ValueError('Degenerate reference triangle')
+                quads = state.get('quadrilaterals')
+                cells = triangles if quads is None else quads
+                if quads is None:
+                    dm = np.stack((reference[triangles[:, 1]]-reference[triangles[:, 0]],
+                                   reference[triangles[:, 2]]-reference[triangles[:, 0]]), axis=2)
+                    weights = np.abs(np.linalg.det(dm))/2
+                    inv_ref = np.linalg.inv(dm)
+                    integration_cells = triangles
+                else:
+                    from .quadrilateral import GAUSS, CORNERS, reference_data, view_triangles
+                    np.testing.assert_array_equal(triangles, view_triangles(quads))
+                    if hashlib.sha256(quads.tobytes()).hexdigest() != sig['quadrilaterals_sha256']:
+                        raise ValueError('Quadrilateral topology differs from the physical signature')
+                    weights, gradients = reference_data(reference[quads], GAUSS)
+                    _, corner_grad = reference_data(reference[quads], CORNERS)
+                    integration_cells = quads.repeat(4, axis=0)
+                centers = reference[integration_cells].mean(axis=1)
+                roi = (abs(centers@tracker.es-tracker.origin)<=.5) & (centers@tracker.en>=config['height_mm']-.5)
+                roi_area = weights[roi]
                 definition = tracker.fixed_material_definition()
                 prior_contact = tracker.observe(prior, start)
-                prior_metric = np.tile(np.eye(3), (len(triangles), 1, 1)) if maxwell else None
+                prior_metric = np.tile(np.eye(3), (len(weights), 1, 1)) if maxwell else None
                 geometry = report.get('resolved_model', {}).get('geometry', {})
                 for key, array in (('blade_reference_sha256', reference[n:]),
                                    ('body_reference_sha256', reference[:n]), ('triangles_sha256', triangles)):
@@ -296,16 +310,21 @@ def export_trace(source, output, *, qualified_prefix=False, audit_path=None, man
                 raise ValueError(f'State {i} has invalid geometry')
             np.testing.assert_allclose(float(state['depth_mm']), step['depth_mm'], atol=1e-10, rtol=0)
             np.testing.assert_allclose(x[n:], zero_knife-[0., step['depth_mm']], atol=1e-9, rtol=0)
-            ds = np.stack((x[triangles[:, 1]]-x[triangles[:, 0]], x[triangles[:, 2]]-x[triangles[:, 0]]), axis=2)
-            jacobians = np.linalg.det(ds)/reference_det
-            if tracker is not None and i==0:
-                centroids=reference[triangles].mean(axis=1)
-                roi=(abs(centroids@tracker.es-tracker.origin)<=.5) & (centroids@tracker.en>=config['height_mm']-.5)
-                roi_dm_inv=np.linalg.inv(dm[roi])
-                roi_area=np.abs(reference_det[roi])/2
+            if quads is None:
+                ds = np.stack((x[triangles[:, 1]]-x[triangles[:, 0]], x[triangles[:, 2]]-x[triangles[:, 0]]), axis=2)
+                F = ds @ inv_ref
+                jacobians = np.linalg.det(F)
+                minimum_by_cell = jacobians
+            else:
+                np.testing.assert_array_equal(state['quadrilaterals'], quads)
+                u = (x-reference)[integration_cells]
+                F = np.eye(2) + np.einsum('eai,eaJ->eiJ', u, gradients)
+                jacobians = np.linalg.det(F)
+                corner_F = np.eye(2) + np.einsum('eai,eaJ->eiJ', u, corner_grad)
+                minimum_by_cell = np.linalg.det(corner_F).reshape(-1,4).min(axis=1)
             roi_statistics=None
             if roi.any():
-                deformation_gradient=ds[roi]@roi_dm_inv
+                deformation_gradient=F[roi]
                 stretches=np.linalg.svd(deformation_gradient,compute_uv=False)
                 def quantiles(values):
                     order=np.argsort(values)
@@ -315,8 +334,8 @@ def export_trace(source, output, *, qualified_prefix=False, audit_path=None, man
                     F_area_mean=np.average(deformation_gradient,weights=roi_area,axis=0).tolist(),
                     j_p05_p50_p95=quantiles(jacobians[roi]),max_stretch_p05_p50_p95=quantiles(stretches[:,0]),
                     min_stretch_p05_p50_p95=quantiles(stretches[:,1]))
-            min_j_element = int(np.argmin(jacobians))
-            minimum_j = float(jacobians[min_j_element])
+            min_j_element = int(np.argmin(minimum_by_cell))
+            minimum_j = float(minimum_by_cell[min_j_element])
             if minimum_j <= 0:
                 raise ValueError(f'State {i} contains an inverted body element')
             np.testing.assert_allclose(minimum_j, step['min_j'], atol=1e-9, rtol=1e-7)
@@ -388,9 +407,9 @@ def export_trace(source, output, *, qualified_prefix=False, audit_path=None, man
                 epsilon_u_mm=epsilon, epsilon_u_over_dt_mm_s=epsilon/dt if dt else None,
                 sliding_amount=sa, tip_contact=contact, pole_diagnostics=tracker.pole_diagnostics(contact),
                 deformation=dict(reference_surface_roi=roi_statistics,min_j=minimum_j, min_j_element=min_j_element,
-                    min_j_reference_centroid_mm=reference[triangles[min_j_element]].mean(axis=0).tolist(),
-                    min_j_current_centroid_mm=x[triangles[min_j_element]].mean(axis=0).tolist(),
-                    reference_area_weighted_mean_j=float(np.dot(jacobians, abs(reference_det))/np.sum(abs(reference_det)))),
+                    min_j_reference_centroid_mm=reference[cells[min_j_element]].mean(axis=0).tolist(),
+                    min_j_current_centroid_mm=x[cells[min_j_element]].mean(axis=0).tolist(),
+                    reference_area_weighted_mean_j=float(np.average(jacobians, weights=weights))),
                 blade_contact_footprint=footprint, relative_motion=motion,
                 fixed_material=tracker.fixed_material_motion(x, definition),
                 force={k: step.get(k) for k in ('reaction_fz_n', 'reaction_x_n', 'reaction_normal_fz_n', 'reaction_friction_fz_n','reaction_normal_fx_n','reaction_friction_fx_n')},

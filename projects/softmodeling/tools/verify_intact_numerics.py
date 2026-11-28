@@ -89,11 +89,17 @@ def history(folder, output, label, *, checkpoint=None, material_points=None, win
         elem = Triangulation(*local.T,triangles=tri).get_trifinder()(*sn.T)
         if (elem < 0).any():
             raise ValueError('Material sample outside the reference mesh')
-        nodes = tri[elem]
-        corners = local[nodes]
-        edges = (corners[:,1:]-corners[:,:1]).transpose(0,2,1)
-        coeff = np.linalg.solve(edges,(sn-corners[:,0])[:,:,None])[:,:,0]
-        bary = np.column_stack((1-coeff.sum(axis=1),coeff))
+        if p.mesh.quadrilaterals is None:
+            nodes = tri[elem]
+            corners = local[nodes]
+            edges = (corners[:,1:]-corners[:,:1]).transpose(0,2,1)
+            coeff = np.linalg.solve(edges,(sn-corners[:,0])[:,:,None])[:,:,0]
+            bary = np.column_stack((1-coeff.sum(axis=1),coeff))
+        else:
+            from prototype.quadrilateral import interpolation_weights
+            nodes = p.mesh.quadrilaterals[elem//2]
+            corners = local[nodes]
+            bary = interpolation_weights(corners, sn)
         np.testing.assert_allclose(np.einsum('pi,pij->pj',bary,corners), sn, atol=1e-12,rtol=0)
     for i,(step,proof) in enumerate(zip(report['steps'][:count],audit['rows'])):
         if checkpoint:
@@ -106,10 +112,12 @@ def history(folder, output, label, *, checkpoint=None, material_points=None, win
             dt=float(state['material_dt_s'])
             if i==0:
                 np.testing.assert_array_equal(state['reference_xy'],p.rest);np.testing.assert_array_equal(state['triangles'],tri)
+                if p.mesh.quadrilaterals is not None:
+                    np.testing.assert_array_equal(state['quadrilaterals'],p.mesh.quadrilaterals)
         if material_points is not None:
             displacement.append(np.einsum('pi,pij->pj', bary, (x[:p.n]-p.rest[:p.n])[nodes]))
         p.set_friction_dt(dt)
-        F=np.eye(2)+np.einsum('eai,eaJ->eiJ',(x[:p.n]-p.rest[:p.n])[tri],grad)
+        F=np.eye(2)+np.einsum('eai,eaJ->eiJ',(x[:p.n]-p.rest[:p.n])[p.mesh.integration_nodes],grad)
         P=stored_stress(F,A,ge,gv,bulk)
         local=(grad@P.transpose(0,2,1))*(areas*WIDTH)[:,None,None]
         g=np.zeros(len(x)*2);np.add.at(g,dofs.ravel(),local.ravel())
@@ -146,7 +154,7 @@ def history(folder, output, label, *, checkpoint=None, material_points=None, win
     assert len(out)==count
     if material_points is not None:
         np.savez_compressed(output/'fixed_material_points.npz',SN_mm=sn,reference_weights_mm2=weights,
-                            nodes=nodes,barycentric=bary,depth_mm=[r['depth_mm'] for r in out],
+                            nodes=nodes,barycentric=bary,interpolation='bilinear Q4' if p.mesh.quadrilaterals is not None else 'affine P1',depth_mm=[r['depth_mm'] for r in out],
                             displacement_xz_mm=np.asarray(displacement),
                             checkpoint_sha256=[r['source_checkpoint_sha256'] for r in out])
     table(output/(label+'.csv'),out)
@@ -646,9 +654,9 @@ def diagnose_failed_chord(folder, output):
         ev_only = all(len(getattr(candidates,kind+'_candidates')) == 0 for kind in ('vv','ee','fv','pv'))
         separation = dict(limit=limit,all_swept_candidates_are_ev=ev_only,
                           all_separated=ev_only and all(item['separated'] for item in checks),checks=checks)
-        tri = p.mesh.triangles
-        f = np.eye(2)+np.einsum('eai,eaJ->eiJ',(x[:p.n]-p.mesh.reference_xy)[tri],p.grad)
-        d = np.einsum('eai,eaJ->eiJ',delta[:p.n][tri],p.grad)
+        cells = p.mesh.cells
+        f = np.eye(2)+p.mesh.displacement_gradients(x[:p.n]-p.mesh.reference_xy,corners=True)
+        d = p.mesh.displacement_gradients(delta[:p.n],corners=True)
         j0, j1, c2 = np.linalg.det(f), np.linalg.det(f+d), np.linalg.det(d)
         c1 = f[:,0,0]*d[:,1,1]+d[:,0,0]*f[:,1,1]-f[:,1,0]*d[:,0,1]-d[:,1,0]*f[:,0,1]
         t = np.where(j0 <= j1, 0., 1.)
@@ -656,9 +664,13 @@ def diagnose_failed_chord(folder, output):
         t[positive] = np.clip(-c1[positive]/(2*c2[positive]),0.,1.)
         minima = j0+t*(c1+t*c2)
         e = int(np.argmin(minima))
-        determinant = dict(elements=len(tri), parent_min=float(j0.min()), endpoint_min=float(j1.min()),
-            path_min=float(minima[e]), element=e, node_ids=tri[e].tolist(), time_fraction=float(t[e]),
-            reference_centroid_xy_mm=p.rest[tri[e]].mean(axis=0).tolist(), min_nonpositive=int((minima<=0).sum()))
+        cell = e if p.mesh.quadrilaterals is None else e//4
+        determinant = dict(elements=len(cells), parent_min=float(j0.min()), endpoint_min=float(j1.min()),
+            path_min=float(minima[e]), element=cell, node_ids=cells[cell].tolist(), time_fraction=float(t[e]),
+            reference_centroid_xy_mm=p.rest[cells[cell]].mean(axis=0).tolist(),
+            min_nonpositive=int((minima.reshape(len(cells),-1).min(axis=1)<=0).sum()))
+        if p.mesh.quadrilaterals is not None:
+            determinant['corner']=e%4
         target = report['failed_attempt']['attempted_depth_mm']
         try:
             endpoint = p.acceptance(y,target,0,0)

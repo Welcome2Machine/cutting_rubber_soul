@@ -199,6 +199,7 @@ def main():
     parser.add_argument('--blade-thickness',type=float,help='Symmetric blade thickness (mm)')
     parser.add_argument('--blade-angle',type=float,help='Full included symmetric wedge angle (degrees)')
     parser.add_argument('--tip-radius',type=float,default=.02,help='Circular nose radius (mm), not a flat chamfer')
+    parser.add_argument('--element',choices=('p1','q4'),default='p1')
     parser.add_argument('--local-spacing',type=float,default=.05)
     parser.add_argument('--contact-layer-depth',type=float,default=0.,
                         help='Graded subsurface patch depth (mm), zero retains the original mesh')
@@ -319,7 +320,7 @@ def main():
         try:
             construction={k:getattr(args,k) for k in ('angle','equilibrium_shear','maxwell_shear',
                 'relaxation_s','loading_rate','bulk_modulus','mu','equilibrium_alpha','maxwell_alpha','blade_spacing',
-                'blade_thickness','blade_angle','tip_radius','local_spacing','surface_spacing','coarse_spacing','contact_layer_depth','reference_layout','size_gradient',
+                'blade_thickness','blade_angle','element','tip_radius','local_spacing','surface_spacing','coarse_spacing','contact_layer_depth','reference_layout','size_gradient',
                 'fine_halfwidth','nose_facets','drop_s','dhat','preparation_clearance_mm','friction_smoothing_mm','enforce_physical_chord','blade_shape','friction_velocity_mm_s',
                 'friction_globalization','predictor','max_iterations','parent_chord_search','preparation_force_tolerance_n')}
             def build_problem():
@@ -333,7 +334,10 @@ def main():
             # JSON round trip makes signatures stable across tuples in Material.
             report['signature']=json.loads(json.dumps(signature(p)))
             report['reference_contact_check']=p.reference_contact_check
-            report['mesh']=dict(nodes=p.n,elements=len(p.mesh.triangles))
+            report['mesh']=dict(nodes=p.n,elements=len(p.mesh.cells))
+            if args.element == 'q4':
+                report['discretization']=dict(element='q4',material_points_per_cell=4,
+                    integration='full 2x2 Gauss',jacobian_check='four corners throughout every straight loading chord')
             report['blade_discretization']=dict(spacing_mm=args.blade_spacing,
                 outline_vertex_count=p.nose_facets+5,collision_vertices=len(p.rest)-p.n,
                 geometry='Same original polygon, canonical nose vertices retained; straight-edge splits only')

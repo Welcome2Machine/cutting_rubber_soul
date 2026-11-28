@@ -21,14 +21,28 @@ def response(F,config,*,tangent=True,diagnostics=True):
 
 def bulk(mesh,u,config,*,with_tangent=True):
     areas,gradients,dofs=mesh.bulk_data
-    F=np.eye(2)+np.einsum('eai,eaJ->eiJ',u.reshape(-1,2)[mesh.triangles],gradients)
+    F=np.eye(2)+mesh.displacement_gradients(u)
     # P1 assembly consumes only P, energy, J and (optionally) the tangent.
     # Keep public response() diagnostics available for stress/field outputs,
     # without constructing unused Cauchy tensors and eigensystems per trial.
     q=response(F,config,tangent=with_tangent,diagnostics=False);volumes=areas*config.width_mm
-    r=np.einsum('e,eiJ,eaJ->eai',volumes,q['P'],gradients).reshape(-1,6)
+    return integrate_bulk(mesh,u,q,volumes,'energy',with_tangent)
+
+
+def integrate_bulk(mesh,u,q,volumes,energy_key,with_tangent):
+    _,gradients,dofs=mesh.bulk_data
+    ndof=dofs.shape[1]
+    r=np.einsum('e,eiJ,eaJ->eai',volumes,q['P'],gradients).reshape(-1,ndof)
     k=None
     if with_tangent:
         C=q['tangent'].reshape(-1,2,2,2,2)
-        k=np.einsum('e,eaJ,eiJkL,ebL->eaibk',volumes,gradients,C,gradients,optimize=True).reshape(-1,6,6)
-    return r,k,dofs,float(volumes@q['energy']),float(q['J'].min())
+        k=np.einsum('e,eaJ,eiJkL,ebL->eaibk',volumes,gradients,C,gradients,optimize=True).reshape(-1,ndof,ndof)
+    min_j=float(q['J'].min())
+    if mesh.quadrilaterals is not None:
+        # Sum all four contributions before projecting the element tangent.
+        r=r.reshape(-1,4,ndof).sum(axis=1)
+        if k is not None:
+            k=k.reshape(-1,4,ndof,ndof).sum(axis=1)
+        dofs=dofs[::4]
+        min_j=float(np.linalg.det(np.eye(2)+mesh.displacement_gradients(u,corners=True)).min())
+    return r,k,dofs,float(volumes@q[energy_key]),min_j
