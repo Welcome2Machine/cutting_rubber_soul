@@ -240,6 +240,86 @@ def _spectral_elastic_response(F,material,*,tangent=True,kinematics='plane_strai
     return result
 
 
+def spatial_response(F, previous_metric, dt, material, *, tangent=True):
+    """Three-dimensional alpha=2 isochoric Maxwell return, in reference N/mm/s units.
+
+    Principal Kirchhoff stresses, their derivatives and the viscosity convention
+    are shared with the plane-strain kernel. No plane constraint is imposed here.
+    The caller can batch integration points without sharing material histories.
+    """
+    F = np.asarray(F, dtype=float)
+    A = np.asarray(previous_metric, dtype=float)
+    if (F.ndim != 3 or F.shape[1:] != (3, 3) or A.shape != F.shape
+            or not np.isfinite(dt) or dt <= 0):
+        raise ValueError('Expected batched spatial deformation, committed metric and positive time')
+    if (material.alpha_eq != (2.,) or material.alpha_ov != (2.,)
+            or material.viscous_flow != 'isochoric_maxwell' or material.volumetric != 'quadratic_j'):
+        raise ValueError('Spatial comparison requires the single alpha=2 isochoric Maxwell material')
+    identity = np.eye(3)
+    G, K = material.moduli()
+    Gv, _ = material.moduli(True)
+    J = np.linalg.det(F)
+    if not np.isfinite(J).all() or np.any(J <= 0):
+        raise FloatingPointError('Invalid spatial deformation')
+    Ft = F.transpose(0, 2, 1)
+    B = F @ Ft
+    FA = F @ A
+    rho, V = np.linalg.eigh(FA @ Ft)
+    if not np.all(np.isfinite(rho)) or rho.min() <= 0:
+        raise FloatingPointError('Invalid spatial trial elastic stretches')
+    Vt = V.transpose(0, 2, 1)
+    trial = .5 * np.log(rho)
+    e = trial.copy()
+    mobility = 1 / (2 * Gv * material.relaxation_s)
+    c = dt * mobility
+    for _ in range(35):
+        wv, q, h = principal(e, material, True)
+        residual = e - trial + c*q
+        local = identity + c*h
+        if np.all(np.max(abs(residual), axis=1) <= 1e-11*np.maximum(1., np.max(abs(trial), axis=1))):
+            break
+        correction = np.linalg.solve(local, -residual[..., None])[..., 0]
+        e += correction * np.minimum(1., .4/np.maximum(np.max(abs(correction), axis=1), 1e-30))[:, None]
+    else:
+        raise RuntimeError('Spatial Maxwell return did not converge')
+    scale = J**(-2/3)
+    trace = np.trace(B, axis1=1, axis2=2)
+    devB = B - (trace/3)[:, None, None]*identity
+    tau = G*scale[:, None, None]*devB + (K*J*(J-1))[:, None, None]*identity + (V*q[:, None, :]) @ Vt
+    inv = np.linalg.inv(F)
+    H = inv.transpose(0, 2, 1)
+    P = tau @ H
+    Vref = inv @ V
+    metric = (Vref*np.exp(2*e)[:, None, :]) @ Vref.transpose(0, 2, 1)
+    rate = mobility*np.sum(q*q, axis=1)
+    energy = .5*G*(scale*trace-3) + .5*K*(J-1)**2 + wv
+    result = dict(P=P, J=J, energy=energy, metric=metric, viscous_rate=rate,
+                  incremental_potential=energy+.5*dt*rate)
+    if not tangent:
+        return result
+    # Diagonal and off-diagonal pieces of the Frechet derivative of the
+    # isotropic stress as a function of the symmetric trial elastic tensor.
+    dq_drho = np.linalg.solve(local, h) / (2*rho[:, None, :])
+    gap = rho[:, :, None] - rho[:, None, :]
+    same = abs(gap) <= 1e-8*np.maximum(rho[:, :, None], rho[:, None, :])
+    limit = np.diagonal(dq_drho, axis1=1, axis2=2)[:, :, None] - dq_drho
+    divided = np.divide(q[:, :, None]-q[:, None, :], gap, out=limit.copy(), where=~same)
+    C = np.empty((len(F), 9, 9))
+    indices = np.arange(3)
+    for column, L in enumerate(np.eye(9).reshape(9, 3, 3)):
+        dlogJ = np.einsum('eij,ij->e', H, L)
+        dB = L @ Ft + F @ L.T
+        ddev = dB - (np.trace(dB, axis1=1, axis2=2)/3)[:, None, None]*identity
+        dtrial = Vt @ (L @ FA.transpose(0, 2, 1) + FA @ L.T) @ V
+        branch = divided * dtrial
+        branch[:, indices, indices] = np.einsum('eij,ej->ei', dq_drho, dtrial[:, indices, indices])
+        dtau = (G*scale)[:, None, None]*(ddev-(2*dlogJ/3)[:, None, None]*devB)
+        dtau += (K*J*(2*J-1)*dlogJ)[:, None, None]*identity + V @ branch @ Vt
+        C[:, :, column] = ((dtau - P @ L.T) @ H).reshape(-1, 9)
+    result['tangent'] = C
+    return result
+
+
 def response(F,previous_metric,dt,material,*,tangent=True,kinematics="plane_stress"):
     """Batched 2-D F -> plane-stress P, consistent tangent and trial history."""
     F=np.asarray(F,dtype=float);A=np.asarray(previous_metric,dtype=float)

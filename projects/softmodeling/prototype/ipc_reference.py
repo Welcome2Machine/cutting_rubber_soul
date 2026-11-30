@@ -463,22 +463,7 @@ class IPCProblem:
         ).tocsc()
 
     def _ptc_trial(self, x, direction, maximum):
-        """Bound the update by blade displacement, positive J and complete CCD."""
-        geometric_fraction = self.safe_step(x, direction)
-        alpha = min(1., .5*self.options.tip_radius_mm/maximum, geometric_fraction)
-        trial = x+alpha*direction
-        if getattr(self, 'parent_chord_search', False):
-            # The line search has fixed blade DOFs. Shorten the *Newton update*
-            # at this load, never the physical increment or its material time.
-            for cut in range(9):
-                if self.physical_chord_certificate(self.previous, trial)['safe_fraction'] == 1.:
-                    break
-                self.parent_chord_reductions += 1
-                if cut == 8:
-                    return x, 0., geometric_fraction
-                alpha *= .5
-                trial = x+alpha*direction
-        return trial, alpha, geometric_fraction
+        return bounded_friction_trial(self, x, direction, maximum)
 
     def linear_direction(self, matrix, rhs):
         """Default arithmetic unchanged; explicit candidates may supply a checked backend."""
@@ -486,238 +471,7 @@ class IPCProblem:
 
 
     def solve_friction(self, x, depth, deadline):
-        """Preconditioned pseudo-transient continuation of fresh force balance.
-
-        The shift is a solver parameter, not physical viscosity. Intermediate
-        residuals may grow; only the original unshifted force test accepts a load.
-        previous always remains the last accepted loading state.
-        """
-        tolerance = getattr(self, 'force_tolerance_n', BASELINE['force_tolerance_n'])
-        if depth <= 0 and getattr(self, 'preparation_force_tolerance_n', None) is not None:
-            tolerance = min(tolerance, self.preparation_force_tolerance_n)
-        if not 0 < tolerance <= BASELINE['force_tolerance_n']:
-            raise ValueError('A specialized host may tighten, never loosen, force acceptance')
-        initial_shift = .1
-        shift = initial_shift
-        best_norm, last_progress = np.inf, 0
-        model_backtracks = getattr(self, 'ptc_model_backtracks', 0)
-        residual_guard = getattr(self, 'ptc_residual_guard', False)
-        shift_policy = getattr(self, 'ptc_shift_policy', 'residual_ratio')
-        self.ptc_shift_summary = dict(policy=shift_policy, accepted_directions=0,
-            backtrack_increases=0, last_shift_used=None, last_shift_next=None,
-            last_residual_ratio_next_shift=None, last_model_halvings=None)
-        if model_backtracks:
-            self.ptc_model_backtrack_summary = dict(max_backtracks=model_backtracks,
-                trial_evaluations=0, shortened_accepted_directions=0,
-                maximum_halvings_used=0, exhausted_searches=0)
-        linear = None
-        if self.linear_solver == 'reused-lu':
-            from .linear_solve import ReusedLUSolver
-            linear = ReusedLUSolver()
-        for iteration in range(self.max_iterations+1):
-            if getattr(self,'queue_checkpoint',None):self.queue_checkpoint()
-            if time.monotonic() > deadline:
-                raise IPCSolveTimeout("IPC friction pseudo-transient wall budget")
-            self.trial = x.copy()
-            phase_start = time.perf_counter()
-            lag = self.lag(x)
-            self._record_phase('friction_build', phase_start)
-            assembly_start = time.perf_counter()
-            assembly_cpu_start = time.process_time()
-            # Share the exact tangent and PSD metric at the same state.
-            _,g,H,_,paired_metric = self.evaluate(x,lag,projected=False,with_metric=True)
-            if hasattr(self, 'update_constraint_free'):
-                self.update_constraint_free(x, g)
-            print(f'PERF_ASSEMBLY seconds={time.perf_counter()-assembly_start:.6f} '
-                  f'process_cpu_seconds={time.process_time()-assembly_cpu_start:.6f}',flush=True)
-            r = g[self.free]
-            norm = float(np.linalg.norm(r))
-            print(f"FRICTION_PTC depth_mm={depth:.6f} iteration={iteration} "
-                  f"fresh_residual_N={norm:.9g} metric_shift={shift:.9g}", flush=True)
-            if norm <= tolerance:
-                return x, iteration
-            if norm < .9*best_norm:
-                best_norm, last_progress = norm, iteration
-            if self.stagnation_window and iteration-last_progress >= self.stagnation_window:
-                raise LoadStepFailure(f"IPC friction pseudo-transient stagnation: depth={depth:g} mm, "
-                                      f"residual={norm:.6g} N, progress_reference={best_norm:.6g} N, "
-                                      f"window={self.stagnation_window}")
-            if iteration == self.max_iterations:
-                break
-            phase_start = time.perf_counter()
-            A = self.coupled_friction_tangent(x, lag, H)[self.free][:, self.free]
-            M = paired_metric[self.free][:,self.free]
-            M += diags(np.full(len(self.free), BASELINE["hessian_regularization_n_mm"]))
-            self._record_phase('coupled_tangent', phase_start)
-            for retry in range(18):
-                if time.monotonic() > deadline:
-                    raise IPCSolveTimeout("IPC friction pseudo-transient wall budget")
-                solve_start = time.perf_counter()
-                if linear is None:
-                    du = self.linear_direction(A+shift*M, -r)
-                else:
-                    du, linear_info = linear.solve(A+shift*M,-r)
-                    print('LINEAR '+json.dumps(linear_info,sort_keys=True),flush=True)
-                solve_seconds = time.perf_counter()-solve_start
-                self._record_phase('linear_solve', solve_start)
-                maximum = float(np.max(np.abs(du)))
-                if not np.all(np.isfinite(du)) or maximum == 0:
-                    shift = max(initial_shift, 2*shift)
-                    continue
-                direction = np.zeros(self.total)
-                direction[self.free] = du
-                direction = direction.reshape(-1, 2)
-                trial, alpha, geometric_fraction = self._ptc_trial(x, direction, maximum)
-                trial_start = time.perf_counter()
-                phase_start = time.perf_counter()
-                trial_lag = self.lag(trial)
-                self._record_phase('friction_build', phase_start)
-                gt = self.evaluate(trial, trial_lag, tangent=False)[1][self.free]
-                nt = float(np.linalg.norm(gt))
-                # Safeguard the local force model, rather than requiring each
-                # auxiliary time step to reduce the physical residual monotonically.
-                linear_action = A@du
-                error = float(np.linalg.norm(gt-r-alpha*linear_action))
-                model_accept = error <= .25*max(norm, nt) or nt <= tolerance
-                merit_accept = (not model_accept and self.friction_globalization == 'residual-merit'
-                                and residual_merit_decrease(norm, nt, float(r@linear_action), alpha))
-                accepted = (np.isfinite(nt) and not np.array_equal(trial, x)
-                            and (model_accept or merit_accept))
-                if residual_guard:
-                    guard_slope = float(r@linear_action)
-                    guard_accept = (nt <= BASELINE['force_tolerance_n'] or
-                        residual_armijo_decrease(norm, nt, guard_slope, alpha))
-                    accepted = accepted and guard_accept
-                if model_backtracks:
-                    original_alpha = alpha
-                    halvings = 0
-
-                    def record_model_trial(index, status):
-                        print('PTC_MODEL_BACKTRACK '+json.dumps(dict(
-                            depth_mm=float(depth), iteration=iteration, retry=retry,
-                            backtrack=index, alpha=float(alpha),
-                            ccd_j_safe_alpha=float(geometric_fraction),
-                            initial_capped_alpha=float(original_alpha),
-                            residual_n=norm, trial_residual_n=nt,
-                            model_error_n=error, model_limit_n=.25*max(norm, nt),
-                            metric_shift=shift, status=status,
-                            criterion=('fresh_residual_merit' if merit_accept else 'model_error')
-                                if accepted else 'rejected',
-                            **(dict(residual_guard_passed=bool(guard_accept),
-                                    residual_merit_slope=guard_slope,
-                                    residual_merit_limit_n2=norm**2+2e-4*alpha*guard_slope)
-                               if residual_guard else {})), sort_keys=True), flush=True)
-
-                    record_model_trial(0, 'accepted' if accepted else 'rejected')
-                    if not accepted:
-                        # This searches only a prefix of the exact same CCD/J
-                        # safe ray; it changes neither the physical load/time nor
-                        # the Jacobian, metric or final force-balance criterion.
-                        for halvings in range(1, model_backtracks+1):
-                            if time.monotonic() > deadline:
-                                raise IPCSolveTimeout('IPC friction pseudo-transient wall budget')
-                            alpha *= .5
-                            trial = x+alpha*direction
-                            if np.array_equal(trial, x):
-                                gt = r.copy();nt = norm
-                                error = float(np.linalg.norm(alpha*linear_action))
-                                model_accept = merit_accept = accepted = False
-                                if residual_guard:
-                                    guard_accept = False
-                                record_model_trial(halvings, 'no_representable_update')
-                                break
-                            phase_start = time.perf_counter()
-                            trial_lag = self.lag(trial)
-                            self._record_phase('friction_build', phase_start)
-                            gt = self.evaluate(trial, trial_lag, tangent=False)[1][self.free]
-                            self.ptc_model_backtrack_summary['trial_evaluations'] += 1
-                            nt = float(np.linalg.norm(gt))
-                            error = float(np.linalg.norm(gt-r-alpha*linear_action))
-                            model_accept = error <= .25*max(norm, nt) or nt <= BASELINE['force_tolerance_n']
-                            merit_accept = (not model_accept and self.friction_globalization == 'residual-merit'
-                                and residual_merit_decrease(norm, nt, float(r@linear_action), alpha))
-                            accepted = np.isfinite(nt) and (model_accept or merit_accept)
-                            if residual_guard:
-                                guard_accept = (nt <= BASELINE['force_tolerance_n'] or
-                                    residual_armijo_decrease(norm, nt, guard_slope, alpha))
-                                accepted = accepted and guard_accept
-                            if accepted and getattr(self, 'parent_chord_search', False):
-                                accepted = self.physical_chord_certificate(self.previous, trial)['safe_fraction'] == 1.
-                            record_model_trial(halvings, 'accepted' if accepted else 'rejected')
-                            if accepted:
-                                break
-                        self.ptc_model_backtrack_summary['maximum_halvings_used'] = max(
-                            self.ptc_model_backtrack_summary['maximum_halvings_used'], halvings)
-                        if accepted:
-                            self.ptc_model_backtrack_summary['shortened_accepted_directions'] += 1
-                        else:
-                            self.ptc_model_backtrack_summary['exhausted_searches'] += 1
-                next_shift = ((max(initial_shift, shift) if merit_accept else
-                    max(1e-10, min(1e6, shift*nt/max(norm, 1e-15)/1.2))) if accepted
-                    else max(initial_shift, 2*shift))
-                residual_ratio_next_shift = next_shift
-                if (shift_policy == 'backtrack_aware' and accepted
-                        and model_backtracks and halvings > 0):
-                    # Extra force-model backtracking diagnoses an inadequate
-                    # local direction. CCD/J clipping alone does not trigger
-                    # this heuristic; no physical damping/history is added.
-                    next_shift = max(next_shift,
-                        min(1e6, max(initial_shift, shift*2.**halvings)))
-                if accepted:
-                    self.ptc_shift_summary['accepted_directions'] += 1
-                    self.ptc_shift_summary['backtrack_increases'] += int(next_shift > residual_ratio_next_shift)
-                    self.ptc_shift_summary.update(last_shift_used=float(shift),
-                        last_shift_next=float(next_shift),
-                        last_residual_ratio_next_shift=float(residual_ratio_next_shift),
-                        last_model_halvings=halvings if model_backtracks else 0)
-                    if shift_policy == 'backtrack_aware':
-                        print('PTC_SHIFT_POLICY '+json.dumps(dict(policy=shift_policy,
-                            depth_mm=float(depth), iteration=iteration, retry=retry,
-                            model_halvings=halvings, shift_used=float(shift),
-                            residual_ratio_next_shift=float(residual_ratio_next_shift),
-                            shift_next=float(next_shift)), sort_keys=True), flush=True)
-                if getattr(self, 'solver_diagnostics', False):
-                    detail = dict(depth_mm=float(depth), iteration=iteration, retry=retry,
-                        residual_n=norm, trial_residual_n=nt, residual_ratio=nt/norm,
-                        predicted_residual_n=float(np.linalg.norm(r+alpha*linear_action)),
-                        linear_relative_residual=float(np.linalg.norm((A+shift*M)@du+r)/norm),
-                        residual_squared_slope=float(r@linear_action),
-                        model_error_n=error, shift_used=shift, shift_next=next_shift,
-                        geometric_fraction=float(geometric_fraction),
-                        displacement_cap_alpha=float(.5*self.options.tip_radius_mm/maximum),
-                        alpha=float(alpha), displacement_inf_mm=float(alpha*maximum),
-                        criterion=('fresh_residual_merit' if merit_accept else 'model_error')
-                            if accepted else 'rejected',
-                        linear_s=solve_seconds, trial_s=time.perf_counter()-trial_start,
-                        **(dict(model_backtracks_taken=halvings,
-                                alpha_before_model_backtracking=original_alpha) if model_backtracks else {}),
-                        **getattr(self,'step_limits',{}))
-                    self.ptc_state = dict(positions=x.copy(), direction=direction.copy(),
-                        residual=r.copy(), trial_residual=gt.copy(), **detail)
-                    print('PTC_DIAGNOSTIC '+json.dumps(detail, sort_keys=True), flush=True)
-                if accepted:
-                    x = trial
-                    self.trial = x.copy()
-                    print(f"FRICTION_PTC_UPDATE alpha={alpha:.9g} residual_N={nt:.9g} "
-                          f"model_error_N={error:.9g} retries={retry} "
-                          f"criterion={'fresh_residual_merit' if merit_accept else 'model_error'}", flush=True)
-                    # A good actual decrease does not make an inaccurate local
-                    # model trustworthy: retain stabilization for merit steps.
-                    shift = next_shift
-                    break
-                print(f"FRICTION_PTC_REJECT retry={retry} metric_shift={shift:.9g} "
-                      f"alpha={alpha:.9g} residual_N={nt:.9g} "
-                      f"model_error_N={error:.9g} "
-                      f"model_limit_N={.25*max(norm, nt):.9g}", flush=True)
-                # Successful Newton-like steps can make shift arbitrarily small.
-                # On rejection recover the initial stabilization scale immediately;
-                # otherwise a fixed retry budget may expire before reaching it.
-                shift = max(initial_shift, 2*shift)
-            else:
-                raise LoadStepFailure(f"IPC friction pseudo-transient model mismatch: "
-                                   f"depth={depth:g} mm, residual={norm:.6g} N")
-        raise LoadStepFailure(f"IPC friction pseudo-transient iteration budget: "
-                           f"depth={depth:g} mm, residual={norm:.6g} N, limit={self.max_iterations}")
+        return solve_friction_balance(self, x, depth, deadline)
 
     def acceptance(self, x, depth, iterations, outer_iterations):
         lag = self.lag(x)
@@ -925,33 +679,7 @@ class IPCProblem:
         return best
 
     def physical_chord_certificate(self, start, end):
-        """Certify the same linear physical path using bounded geometric subdivision."""
-        whole = float(self.safe_step(start, end-start))
-        certificate = dict(safe_fraction=whole, initial_safe_fraction=whole, checked_segments=1)
-        if not np.isfinite(whole) or whole <= 0. or whole >= 1.:
-            return certificate
-
-        # A conservative CCD bound can stop short of a separated endpoint. Every
-        # interval must independently earn a full CCD and determinant certificate.
-        # Intermediate positions introduce no material steps or contact history.
-        delta = end-start
-        pending = [(.5, 1., 1), (0., .5, 1)]
-        while pending:
-            lo, hi, level = pending.pop()
-            left = start if lo == 0. else start+lo*delta
-            right = end if hi == 1. else start+hi*delta
-            fraction = float(self.safe_step(left, right-left))
-            certificate['checked_segments'] += 1
-            if fraction >= 1. and np.isfinite(fraction):
-                continue
-            if not np.isfinite(fraction) or fraction <= 0. or level >= 6:
-                certificate.update(safe_fraction=lo, unresolved_interval=[lo, hi],
-                                   unresolved_segment_fraction=fraction)
-                return certificate
-            mid = (lo+hi)/2
-            pending.extend(((mid, hi, level+1), (lo, mid, level+1)))
-        certificate['safe_fraction'] = 1.
-        return certificate
+        return certify_loading_chord(self.safe_step, start, end)
 
     def _check_accepted_physical_chord(self, x, accepted):
         """Opt-in gate before predictor/material/damage commits, not an audit hook."""
@@ -1059,6 +787,288 @@ class IPCProblem:
         self._remember_predictor_acceptance(x, depth, old)
         return x, accepted
 
+
+
+def bounded_friction_trial(problem, x, direction, maximum):
+    """Bound the update by blade displacement, positive J and complete CCD."""
+    geometric_fraction = problem.safe_step(x, direction)
+    alpha = min(1., .5*problem.options.tip_radius_mm/maximum, geometric_fraction)
+    trial = x+alpha*direction
+    if getattr(problem, 'parent_chord_search', False):
+        # The line search has fixed blade DOFs. Shorten the *Newton update*
+        # at this load, never the physical increment or its material time.
+        for cut in range(9):
+            if problem.physical_chord_certificate(problem.previous, trial)['safe_fraction'] == 1.:
+                break
+            problem.parent_chord_reductions += 1
+            if cut == 8:
+                return x, 0., geometric_fraction
+            alpha *= .5
+            trial = x+alpha*direction
+    return trial, alpha, geometric_fraction
+
+def solve_friction_balance(problem, x, depth, deadline):
+    """Preconditioned pseudo-transient continuation of fresh force balance.
+
+    The shift is a solver parameter, not physical viscosity. Intermediate
+    residuals may grow; only the original unshifted force test accepts a load.
+    previous always remains the last accepted loading state.
+    """
+    tolerance = getattr(problem, 'force_tolerance_n', BASELINE['force_tolerance_n'])
+    if depth <= 0 and getattr(problem, 'preparation_force_tolerance_n', None) is not None:
+        tolerance = min(tolerance, problem.preparation_force_tolerance_n)
+    if not 0 < tolerance <= BASELINE['force_tolerance_n']:
+        raise ValueError('A specialized host may tighten, never loosen, force acceptance')
+    initial_shift = .1
+    shift = initial_shift
+    best_norm, last_progress = np.inf, 0
+    model_backtracks = getattr(problem, 'ptc_model_backtracks', 0)
+    residual_guard = getattr(problem, 'ptc_residual_guard', False)
+    shift_policy = getattr(problem, 'ptc_shift_policy', 'residual_ratio')
+    problem.ptc_shift_summary = dict(policy=shift_policy, accepted_directions=0,
+        backtrack_increases=0, last_shift_used=None, last_shift_next=None,
+        last_residual_ratio_next_shift=None, last_model_halvings=None)
+    if model_backtracks:
+        problem.ptc_model_backtrack_summary = dict(max_backtracks=model_backtracks,
+            trial_evaluations=0, shortened_accepted_directions=0,
+            maximum_halvings_used=0, exhausted_searches=0)
+    linear = None
+    if problem.linear_solver == 'reused-lu':
+        from .linear_solve import ReusedLUSolver
+        linear = ReusedLUSolver()
+    for iteration in range(problem.max_iterations+1):
+        if getattr(problem,'queue_checkpoint',None):problem.queue_checkpoint()
+        if time.monotonic() > deadline:
+            raise IPCSolveTimeout("IPC friction pseudo-transient wall budget")
+        problem.trial = x.copy()
+        phase_start = time.perf_counter()
+        lag = problem.lag(x)
+        problem._record_phase('friction_build', phase_start)
+        assembly_start = time.perf_counter()
+        assembly_cpu_start = time.process_time()
+        # Share the exact tangent and PSD metric at the same state.
+        _,g,H,_,paired_metric = problem.evaluate(x,lag,projected=False,with_metric=True)
+        if hasattr(problem, 'update_constraint_free'):
+            problem.update_constraint_free(x, g)
+        print(f'PERF_ASSEMBLY seconds={time.perf_counter()-assembly_start:.6f} '
+              f'process_cpu_seconds={time.process_time()-assembly_cpu_start:.6f}',flush=True)
+        r = g[problem.free]
+        norm = float(np.linalg.norm(r))
+        print(f"FRICTION_PTC depth_mm={depth:.6f} iteration={iteration} "
+              f"fresh_residual_N={norm:.9g} metric_shift={shift:.9g}", flush=True)
+        if norm <= tolerance:
+            return x, iteration
+        if norm < .9*best_norm:
+            best_norm, last_progress = norm, iteration
+        if problem.stagnation_window and iteration-last_progress >= problem.stagnation_window:
+            raise LoadStepFailure(f"IPC friction pseudo-transient stagnation: depth={depth:g} mm, "
+                                  f"residual={norm:.6g} N, progress_reference={best_norm:.6g} N, "
+                                  f"window={problem.stagnation_window}")
+        if iteration == problem.max_iterations:
+            break
+        phase_start = time.perf_counter()
+        A = problem.coupled_friction_tangent(x, lag, H)[problem.free][:, problem.free]
+        M = paired_metric[problem.free][:,problem.free]
+        M += diags(np.full(len(problem.free), BASELINE["hessian_regularization_n_mm"]))
+        problem._record_phase('coupled_tangent', phase_start)
+        for retry in range(18):
+            if time.monotonic() > deadline:
+                raise IPCSolveTimeout("IPC friction pseudo-transient wall budget")
+            solve_start = time.perf_counter()
+            if linear is None:
+                du = problem.linear_direction(A+shift*M, -r)
+            else:
+                du, linear_info = linear.solve(A+shift*M,-r)
+                print('LINEAR '+json.dumps(linear_info,sort_keys=True),flush=True)
+            solve_seconds = time.perf_counter()-solve_start
+            problem._record_phase('linear_solve', solve_start)
+            maximum = float(np.max(np.abs(du)))
+            if not np.all(np.isfinite(du)) or maximum == 0:
+                shift = max(initial_shift, 2*shift)
+                continue
+            direction = np.zeros(problem.total)
+            direction[problem.free] = du
+            direction = direction.reshape(x.shape)
+            trial, alpha, geometric_fraction = problem._ptc_trial(x, direction, maximum)
+            trial_start = time.perf_counter()
+            phase_start = time.perf_counter()
+            trial_lag = problem.lag(trial)
+            problem._record_phase('friction_build', phase_start)
+            gt = problem.evaluate(trial, trial_lag, tangent=False)[1][problem.free]
+            nt = float(np.linalg.norm(gt))
+            # Safeguard the local force model, rather than requiring each
+            # auxiliary time step to reduce the physical residual monotonically.
+            linear_action = A@du
+            error = float(np.linalg.norm(gt-r-alpha*linear_action))
+            model_accept = error <= .25*max(norm, nt) or nt <= tolerance
+            merit_accept = (not model_accept and problem.friction_globalization == 'residual-merit'
+                            and residual_merit_decrease(norm, nt, float(r@linear_action), alpha))
+            accepted = (np.isfinite(nt) and not np.array_equal(trial, x)
+                        and (model_accept or merit_accept))
+            if residual_guard:
+                guard_slope = float(r@linear_action)
+                guard_accept = (nt <= BASELINE['force_tolerance_n'] or
+                    residual_armijo_decrease(norm, nt, guard_slope, alpha))
+                accepted = accepted and guard_accept
+            if model_backtracks:
+                original_alpha = alpha
+                halvings = 0
+
+                def record_model_trial(index, status):
+                    print('PTC_MODEL_BACKTRACK '+json.dumps(dict(
+                        depth_mm=float(depth), iteration=iteration, retry=retry,
+                        backtrack=index, alpha=float(alpha),
+                        ccd_j_safe_alpha=float(geometric_fraction),
+                        initial_capped_alpha=float(original_alpha),
+                        residual_n=norm, trial_residual_n=nt,
+                        model_error_n=error, model_limit_n=.25*max(norm, nt),
+                        metric_shift=shift, status=status,
+                        criterion=('fresh_residual_merit' if merit_accept else 'model_error')
+                            if accepted else 'rejected',
+                        **(dict(residual_guard_passed=bool(guard_accept),
+                                residual_merit_slope=guard_slope,
+                                residual_merit_limit_n2=norm**2+2e-4*alpha*guard_slope)
+                           if residual_guard else {})), sort_keys=True), flush=True)
+
+                record_model_trial(0, 'accepted' if accepted else 'rejected')
+                if not accepted:
+                    # This searches only a prefix of the exact same CCD/J
+                    # safe ray; it changes neither the physical load/time nor
+                    # the Jacobian, metric or final force-balance criterion.
+                    for halvings in range(1, model_backtracks+1):
+                        if time.monotonic() > deadline:
+                            raise IPCSolveTimeout('IPC friction pseudo-transient wall budget')
+                        alpha *= .5
+                        trial = x+alpha*direction
+                        if np.array_equal(trial, x):
+                            gt = r.copy();nt = norm
+                            error = float(np.linalg.norm(alpha*linear_action))
+                            model_accept = merit_accept = accepted = False
+                            if residual_guard:
+                                guard_accept = False
+                            record_model_trial(halvings, 'no_representable_update')
+                            break
+                        phase_start = time.perf_counter()
+                        trial_lag = problem.lag(trial)
+                        problem._record_phase('friction_build', phase_start)
+                        gt = problem.evaluate(trial, trial_lag, tangent=False)[1][problem.free]
+                        problem.ptc_model_backtrack_summary['trial_evaluations'] += 1
+                        nt = float(np.linalg.norm(gt))
+                        error = float(np.linalg.norm(gt-r-alpha*linear_action))
+                        model_accept = error <= .25*max(norm, nt) or nt <= BASELINE['force_tolerance_n']
+                        merit_accept = (not model_accept and problem.friction_globalization == 'residual-merit'
+                            and residual_merit_decrease(norm, nt, float(r@linear_action), alpha))
+                        accepted = np.isfinite(nt) and (model_accept or merit_accept)
+                        if residual_guard:
+                            guard_accept = (nt <= BASELINE['force_tolerance_n'] or
+                                residual_armijo_decrease(norm, nt, guard_slope, alpha))
+                            accepted = accepted and guard_accept
+                        if accepted and getattr(problem, 'parent_chord_search', False):
+                            accepted = problem.physical_chord_certificate(problem.previous, trial)['safe_fraction'] == 1.
+                        record_model_trial(halvings, 'accepted' if accepted else 'rejected')
+                        if accepted:
+                            break
+                    problem.ptc_model_backtrack_summary['maximum_halvings_used'] = max(
+                        problem.ptc_model_backtrack_summary['maximum_halvings_used'], halvings)
+                    if accepted:
+                        problem.ptc_model_backtrack_summary['shortened_accepted_directions'] += 1
+                    else:
+                        problem.ptc_model_backtrack_summary['exhausted_searches'] += 1
+            next_shift = ((max(initial_shift, shift) if merit_accept else
+                max(1e-10, min(1e6, shift*nt/max(norm, 1e-15)/1.2))) if accepted
+                else max(initial_shift, 2*shift))
+            residual_ratio_next_shift = next_shift
+            if (shift_policy == 'backtrack_aware' and accepted
+                    and model_backtracks and halvings > 0):
+                # Extra force-model backtracking diagnoses an inadequate
+                # local direction. CCD/J clipping alone does not trigger
+                # this heuristic; no physical damping/history is added.
+                next_shift = max(next_shift,
+                    min(1e6, max(initial_shift, shift*2.**halvings)))
+            if accepted:
+                problem.ptc_shift_summary['accepted_directions'] += 1
+                problem.ptc_shift_summary['backtrack_increases'] += int(next_shift > residual_ratio_next_shift)
+                problem.ptc_shift_summary.update(last_shift_used=float(shift),
+                    last_shift_next=float(next_shift),
+                    last_residual_ratio_next_shift=float(residual_ratio_next_shift),
+                    last_model_halvings=halvings if model_backtracks else 0)
+                if shift_policy == 'backtrack_aware':
+                    print('PTC_SHIFT_POLICY '+json.dumps(dict(policy=shift_policy,
+                        depth_mm=float(depth), iteration=iteration, retry=retry,
+                        model_halvings=halvings, shift_used=float(shift),
+                        residual_ratio_next_shift=float(residual_ratio_next_shift),
+                        shift_next=float(next_shift)), sort_keys=True), flush=True)
+            if getattr(problem, 'solver_diagnostics', False):
+                detail = dict(depth_mm=float(depth), iteration=iteration, retry=retry,
+                    residual_n=norm, trial_residual_n=nt, residual_ratio=nt/norm,
+                    predicted_residual_n=float(np.linalg.norm(r+alpha*linear_action)),
+                    linear_relative_residual=float(np.linalg.norm((A+shift*M)@du+r)/norm),
+                    residual_squared_slope=float(r@linear_action),
+                    model_error_n=error, shift_used=shift, shift_next=next_shift,
+                    geometric_fraction=float(geometric_fraction),
+                    displacement_cap_alpha=float(.5*problem.options.tip_radius_mm/maximum),
+                    alpha=float(alpha), displacement_inf_mm=float(alpha*maximum),
+                    criterion=('fresh_residual_merit' if merit_accept else 'model_error')
+                        if accepted else 'rejected',
+                    linear_s=solve_seconds, trial_s=time.perf_counter()-trial_start,
+                    **(dict(model_backtracks_taken=halvings,
+                            alpha_before_model_backtracking=original_alpha) if model_backtracks else {}),
+                    **getattr(problem,'step_limits',{}))
+                problem.ptc_state = dict(positions=x.copy(), direction=direction.copy(),
+                    residual=r.copy(), trial_residual=gt.copy(), **detail)
+                print('PTC_DIAGNOSTIC '+json.dumps(detail, sort_keys=True), flush=True)
+            if accepted:
+                x = trial
+                problem.trial = x.copy()
+                print(f"FRICTION_PTC_UPDATE alpha={alpha:.9g} residual_N={nt:.9g} "
+                      f"model_error_N={error:.9g} retries={retry} "
+                      f"criterion={'fresh_residual_merit' if merit_accept else 'model_error'}", flush=True)
+                # A good actual decrease does not make an inaccurate local
+                # model trustworthy: retain stabilization for merit steps.
+                shift = next_shift
+                break
+            print(f"FRICTION_PTC_REJECT retry={retry} metric_shift={shift:.9g} "
+                  f"alpha={alpha:.9g} residual_N={nt:.9g} "
+                  f"model_error_N={error:.9g} "
+                  f"model_limit_N={.25*max(norm, nt):.9g}", flush=True)
+            # Successful Newton-like steps can make shift arbitrarily small.
+            # On rejection recover the initial stabilization scale immediately;
+            # otherwise a fixed retry budget may expire before reaching it.
+            shift = max(initial_shift, 2*shift)
+        else:
+            raise LoadStepFailure(f"IPC friction pseudo-transient model mismatch: "
+                               f"depth={depth:g} mm, residual={norm:.6g} N")
+    raise LoadStepFailure(f"IPC friction pseudo-transient iteration budget: "
+                       f"depth={depth:g} mm, residual={norm:.6g} N, limit={problem.max_iterations}")
+
+def certify_loading_chord(safe_step, start, end):
+    """Certify the same linear physical path using bounded geometric subdivision."""
+    whole = float(safe_step(start, end-start))
+    certificate = dict(safe_fraction=whole, initial_safe_fraction=whole, checked_segments=1)
+    if not np.isfinite(whole) or whole <= 0. or whole >= 1.:
+        return certificate
+
+    # A conservative CCD bound can stop short of a separated endpoint. Every
+    # interval must independently earn a full CCD and determinant certificate.
+    # Intermediate positions introduce no material steps or contact history.
+    delta = end-start
+    pending = [(.5, 1., 1), (0., .5, 1)]
+    while pending:
+        lo, hi, level = pending.pop()
+        left = start if lo == 0. else start+lo*delta
+        right = end if hi == 1. else start+hi*delta
+        fraction = float(safe_step(left, right-left))
+        certificate['checked_segments'] += 1
+        if fraction >= 1. and np.isfinite(fraction):
+            continue
+        if not np.isfinite(fraction) or fraction <= 0. or level >= 6:
+            certificate.update(safe_fraction=lo, unresolved_interval=[lo, hi],
+                               unresolved_segment_fraction=fraction)
+            return certificate
+        mid = (lo+hi)/2
+        pending.extend(((mid, hi, level+1), (lo, mid, level+1)))
+    certificate['safe_fraction'] = 1.
+    return certificate
 
 
 def adaptive_load_steps(p, x, old, target, deadline, minimum_increment, on_reject=None,
