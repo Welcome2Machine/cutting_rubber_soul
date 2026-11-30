@@ -430,7 +430,7 @@ def compare(args):
                             *row['side_outward_um']])
         (args.output/'forces.csv.tmp').replace(args.output/'forces.csv')
         lines = ['# 33° 有限宽与平面应变数值对照','',
-                 f"自由宽面与锁宽算例的共同名义深度数为 {len(rows)}。目标 {a['target_mm']:.3f} mm。",
+                 f"自由侧面与锁宽算例的共同名义深度数为 {len(rows)}。目标 {a['target_mm']:g} mm。",
                  '两者使用相同三维刀具、材料、网格和实际宽度。旧 Q1、Q2 提供已独立审查的二维基线。',
                  '两外侧面都按各自外法向计量；表中列出各侧全表面节点的最大向外位移。','',
                  '| 深度 (mm) | 旧 Q1 / Q2 Fz (N) | 锁宽 / 自由 Fz (N) | 锁宽 / 自由 Fx (N) | 两侧外鼓 (µm) | 中面 / 正侧面标记点面内位移差 RMS (µm) |',

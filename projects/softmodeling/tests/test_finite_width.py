@@ -52,6 +52,23 @@ def test_tied_kinematics_reproduces_archived_constitutive_path():
         metric,baseline_metric = three['metric'],two['metric']
 
 
+def test_width_traction_release_recovers_incremental_poisson_expansion():
+    from scipy.optimize import brentq
+    # Hold x fixed, compress z, then solve for zero traction on the w face.
+    dt,compression = .0125,2.e-6
+    def stress(width_strain):
+        F = np.diag([1.,1.-compression,1.+width_strain])[None]
+        return spatial_response(F,np.eye(3)[None],dt,MAT,tangent=False)['P'][0]
+    G,K = MAT.moduli()
+    G += MAT.moduli(True)[0]/(1.+dt/MAT.relaxation_s)
+    lam = K-2*G/3
+    expansion = brentq(lambda e:stress(e)[2,2],0.,2*compression,xtol=1e-15)
+    assert expansion/compression == pytest.approx(lam/(lam+2*G),rel=4e-5)
+    tied,free = stress(0.),stress(expansion)
+    assert tied[1,1] < free[1,1] < 0. and tied[2,2] < 0.
+    assert abs(free[2,2]) < 2e-13
+
+
 def test_extruded_volume_surface_virtual_work_and_markers():
     sn = np.array([[0.,0.],[1.,0.],[1.,1.],[0.,1.]])
     tri = np.array([[0,1,2],[0,2,3]])

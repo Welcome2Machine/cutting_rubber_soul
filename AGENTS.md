@@ -1,6 +1,6 @@
 # Integration workspace
 
-Current task (2026-11-29): six independent graded Q4 intact A/R20 exploratory 2.000 mm trajectories on Kyoto System B.
+Current task (2026-11-30): compare the 33-degree finite-width free sides and tied-width control with the audited Q4 histories on Kyoto System B.
 Active branch: codex/deformation-sliding-baseline. Work root: <USER_WORK_ROOT>.
 The local agent is paused. Read the single task and docs/environment.md; historical fracture/server
 rounds are references, not active instructions. Numerical repairs are authorized; physics changes need evidence.

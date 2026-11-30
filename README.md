@@ -1,6 +1,6 @@
 # SoftCut Solution · 橡胶斜向压入研究
 
-**当前入口：2026-11-29，京都大学 System B。** 服务器接手无断裂 A/R20 数值可信度与 sliding amount（SA）研究，本地 agent 暂停。活动分支为 `codex/deformation-sliding-baseline`，工作根由用户启动提示词指定，以 `<USER_WORK_ROOT>` 表示。旧分支名、历史轮次和 3 mm 任务不构成本轮指令。
+**当前入口：2026-11-30，京都大学 System B。** 当前在 33° 将允许自由侧面鼓起的有限宽模型与同网格锁宽控制、旧二维平面应变结果相比较。服务器负责无断裂 A/R20 数值可信度与 sliding amount（SA）研究，本地 agent 暂停。活动分支为 `codex/deformation-sliding-baseline`，工作根由用户启动提示词指定，以 `<USER_WORK_ROOT>` 表示。
 
 ## 新 agent 只需先读这些
 

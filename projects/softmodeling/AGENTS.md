@@ -1,15 +1,15 @@
 # Repository requirements
 
-## Current user task and ownership (2026-11-29)
+## Current user task and ownership (2026-11-30)
 
 Read [single current task](../../researchtopic/research_prototype_task.md), [current results](docs/research_status.md), [System B environment](../../docs/environment.md) and [Git rules](../../docs/git_workflow.md).
 The server is the sole execution owner on codex/deformation-sliding-baseline, under <USER_WORK_ROOT>; the local agent is paused. Prior 3mm/601-state and fracture tasks are historical.
 
-Preserve established source/data identities. The current batch runs six independently budgeted exploratory 2.000 mm histories at 33, 45 and 57 degrees on two graded quadrilateral meshes. Preserve strict preparation, native force acceptance, continuous physical chords and independent SA observation. Track shallow accuracy per output. Reuse completed B1-B6 evidence; numerical/compute repairs are authorized when supported by a concrete defect. Changes to physical constitutive/contact laws, specimen support or geometry need physical evidence.
+Preserve established source/data identities. The six graded Q4 histories at 33, 45 and 57 degrees are archived. The current 33-degree comparison measures the effect of releasing width motion using the two old Q4 trajectories and a matched finite-width tied control. Both new cases start with their own stress-free material and contact histories. Preserve strict preparation, native force acceptance, continuous physical chords and independent SA observation. Track shallow accuracy per output. Reuse completed B1-B6 evidence; numerical/compute repairs are authorized when supported by a concrete defect. Changes to physical constitutive/contact laws, specimen support or geometry need physical evidence.
 
 ## Physical scope and interpretation
 
-- Use the finite-strain isochoric Maxwell plane-strain law and established blade/contact machinery. The current square meshes use full-integration Q4; historical triangular runs retain P1.
+- Use the finite-strain isochoric Maxwell law and established blade/contact machinery. The square-mesh plane-strain histories use full-integration Q4; historical triangular runs retain P1. The finite-width comparison integrates the three-dimensional material on affine tetrahedra and uses contact on the triangulated boundary.
   Preserve reference configurations and historical model identities; this does not forbid explicitly
   authorized new shared inputs, a real damage-off mode or a declared interface formulation.
 - Common reference material, measured blade data and source qualifications live in the current task;
