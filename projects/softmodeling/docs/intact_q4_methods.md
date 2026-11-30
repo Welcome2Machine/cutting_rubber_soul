@@ -39,6 +39,8 @@
 
 ## 材料本构与空间离散
 
+从材料点应力到单元节点力，以及从接触几何到加载步验收的逐式推导，另见[配套学习讲义](intact_q4_learning.md)。
+
 ### 从储能到应力
 
 橡胶采用有限应变黏弹性模型。平衡弹性支路与一个等容 Maxwell 支路并联，两支路的 Ogden 指数均为 2。令 $\mathbf F$ 为平面应变嵌入后的三维变形梯度，$J=\det\mathbf F$ 为体积比。用 $\mathbf A=\mathbf C_v^{-1}$ 表示逆黏性度量，初始值为单位张量。记 $\mathbf b=\mathbf F\mathbf F^{\mathsf T}$、$\mathbf b_e=\mathbf F\mathbf A\mathbf F^{\mathsf T}$。单位参考体积的储能为
