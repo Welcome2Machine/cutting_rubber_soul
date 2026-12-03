@@ -11,9 +11,12 @@
 | `run_material_queue.py` | 同一材料的独立初态串行队列；各组成功或失败后继续下一组，HTML 自动记录 |
 | `qualify_intact_baseline.py` | 校验保留的三角度 2 mm 基线报告及检查点；可用当前原方程逐态重新审查 |
 | `plot_experiment_angles.py` | 显式指定实验与 FE 路径，输出叠图、共同区间 CSV、分段斜率及 HTML |
+| `sync_force_video.py` | 同试次力与 200 fps 刀片轨迹的离线对齐、漂移诊断和起裂前截断，输出派生 CSV、NPZ 及 JSON 审计 |
 | `visualize_ipc.py` | 接受状态的原始变形网格、完整三维 Cauchy 最大主拉应力和刀尖接触偏移视频 |
 | `render_solver_dashboard.py` | 任意上述队列的只读 HTML 快照、日志与有界后台更新 |
 | `check_publish.py` | 检查暂存区或提交历史的发布白名单；只允许代码、文字文档、已批准配置与工作台静态源码 |
+
+力—视频离线对齐用 `python -m tools.sync_force_video --help` 查看选项，或从 Python 调用 `sync_files`。力与视频分别接受原时钟秒数和源帧号的人工锚点。配对条件、最小输入表和完整命令见[光流交接规范](../docs/optical_flow_handoff.md)。
 
 ## HTML 工作台
 

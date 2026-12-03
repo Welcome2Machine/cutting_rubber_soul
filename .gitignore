@@ -12,6 +12,7 @@ __pycache__/
 
 # Generated runs and reports; never publish saved histories or runtime logs.
 outputs/
+out/
 slurm-*.out
 slurm-*.err
 *.log

@@ -14,13 +14,16 @@ ROOT_FILES={'.gitignore','.gitattributes','requirements.txt','run_support.py'}
 CODE_ROOTS={'prototype','mechanics','reproductions','tests','tools','workbench'}
 DOC_ROOTS=CODE_ROOTS|{'docs','references','configs'}
 WEB_ASSETS={'workbench/static/index.html','workbench/static/app.js','workbench/static/app.css'}
+DIFF_PROTO_FILES={'diff_proto/README.md','diff_proto/__init__.py','diff_proto/forward.py',
+                  'diff_proto/adjoint.py','diff_proto/demo_inverse.py','diff_proto/test_grad_check.py'}
 
 
 def allowed(path):
     p=PurePosixPath(path)
     if not p.parts or p.is_absolute() or '..' in p.parts:return False
+    if {'.venv','out','outputs','__pycache__'}.intersection(p.parts):return False
     if p.name=='video_observations.md':return False
-    if path in CONFIGS or path in ROOT_FILES or path in WEB_ASSETS:return True
+    if path in CONFIGS or path in ROOT_FILES or path in WEB_ASSETS or path in DIFF_PROTO_FILES:return True
     if path in {'README.md','AGENTS.md'}:return True
     if p.parts[0] in DOC_ROOTS and p.suffix=='.md':return True
     return p.parts[0] in CODE_ROOTS and p.suffix in {'.py','.sh'}

@@ -8,7 +8,7 @@ Historical notes do not authorize new runs or establish current process state.
 ## Current scope and mainline
 
 - Local HTML workbench for common rubber, blade wedge/nose sharpness, explicit
-  Coulomb friction/lubrication settings and inclination. Video matching is deferred.
+  Coulomb friction/lubrication settings and inclination.
   Entry: `python -m tools.workbench --background --open`. Configuration catalogs
   are in `configs/`; architecture/schema in `docs/workbench.md`; evidence and
   research interpretation in `docs/research_guide.md`.
@@ -24,6 +24,15 @@ Historical notes do not authorize new runs or establish current process state.
   201-state paths are local `outputs/baseline/angle0`, `angle33`, `angle57`.
   The 0/33 paths are the latest completed replay; 57 is the earlier complete
   common-material path. Computational completion is not experimental calibration.
+- `diff_proto/` owns the coarse discrete-adjoint IPC prototype and parameter
+  identification studies for Ginf, Gv, tau and mu. Reuse the native intact solver,
+  exact nonsymmetric tangent and accepted histories. Preserve the 2 mm reference,
+  common material across angles and independent path audits. Only local derivative
+  tests belong in routine regression. Run trajectory checks and inversion explicitly.
+- Compare force alone, force plus observable near-field motion, and an added
+  fixed-depth relaxation hold using profile likelihoods and cross-mesh checks.
+  Real fits require instrument repeatability bands and predictions on trials withheld
+  from selection, including reference-material cutting-point offset Δs₀.
 - Workbench geometry supports a symmetric wedge with a circular nose, not arbitrary
   CAD or a flat chamfer. Lubrication currently means a condition label plus an
   explicitly selected positive Coulomb mu, not an oil-film model. Public Fy maps
@@ -73,7 +82,17 @@ Historical notes do not authorize new runs or establish current process state.
 - Later experimental data include fracture. The 0-degree ~1 mm estimate refers
   to a1, not the current a2; 33 ~1.2--1.3 mm is approximate; 57 onset is unknown.
   Numerical failures and declining slopes alone are not fracture evidence.
-- Optical flow remains auxiliary. Follow each delivery schema in
+- Offline force–video alignment is in scope. Pair independent commercial acquisitions
+  by verified trial ID. Align the high-load withdrawal drop with rigid vertical blade
+  reversal on the 200 fps acquisition clock. Record hold onset on both clocks when
+  present. Use independently observed first contact to check elapsed loading time
+  and drift. A weak early force rise alone cannot establish the two-clock origin.
+- Keep original filenames, timestamps, frame IDs, units and fingerprints. Export
+  alignment, truncation and depth resampling separately with a JSON record of anchors,
+  offset, duration mismatch, estimated error in ms and equivalent mm at 0.2 mm/s.
+  Joint fits use only the intact prefix before the first loading force drop corroborated
+  by widespread upward (green) rebound in the video. Unresolved evidence stays flagged.
+- Follow each optical-flow delivery schema in
   `docs/optical_flow_handoff.md`: old CSV requires valid=1 and reference_frame_id=0
   for initial comparisons; the 20261024 fixed-ID NPZ instead uses contact IDs,
   endpoint/continuous support and inferred/ambiguous/occluded flags. Do not assume

@@ -35,12 +35,24 @@ python -m pytest -q tests
 
 IPC 版本固定为 1.6.0。本地 `.runtime/ipc-python` 可由程序自动发现；PARDISO 为可选运行库，MP4 导出另需 FFmpeg。前端是本地 HTML/CSS/JavaScript，无 Node 构建步骤或网络 CDN。回归测试不启动长研究计算；`python -m unittest discover -s tests` 保留旧核心回归入口，完整检查采用上面的 pytest 命令。计算、队列、审查和后处理命令统一见[工具说明](tools/README.md)。
 
+### 可微 IPC 与实验数据入口
+
+33° 粗网格原型复用原生前向求解器，对反力和近场位移联合求导。以下命令分别运行单步及多步梯度校验、四参数无噪声合成反演。常规回归只运行两个局部导数测试。参数、耗时口径与本地结果格式见[原型说明](diff_proto/README.md)。
+
+```powershell
+python -m diff_proto.test_grad_check
+python -m diff_proto.demo_inverse
+```
+
+同一试次的测力仪与 200 fps 视频可用 `python -m tools.sync_force_video --help` 接入。按退刀、首触和可选保压锚点核对两路时钟，起裂前可用于联合标定的样本另存。输入字段、人工复核与输出示例见[力—视频交接规范](docs/optical_flow_handoff.md)。
+
 ## 文件分类
 
 | 路径 | 职责 | 发布到 Git |
 |---|---|---|
 | `prototype/` | 主线有限元、几何、接触、求解器、历史与原生审查；含基线定义 | 代码、说明和基线 JSON |
 | `mechanics/` | 主线与论文复现共用的有限应变材料运算 | 代码 |
+| `diff_proto/` | 粗网格可微 IPC、离散伴随、梯度校验与合成参数反演 | 已审阅的 Python 模块与 README；`out/` 和 `.venv/` 留本地 |
 | `workbench/` | 配置验证、本机服务、标准结果导出；`static/` 为 HTML/CSS/JS 前端 | 代码与静态前端 |
 | `configs/` | 经过审阅的刀具和材料目录 | JSON |
 | `tools/` | 可复用命令行入口、加载管理、审查与后处理 | 代码和入口说明 |
@@ -57,7 +69,7 @@ IPC 版本固定为 1.6.0。本地 `.runtime/ipc-python` 可由程序自动发�
 
 ## 命名与维护约定
 
-- 新 Python 模块、工具及普通文档使用简短、表达职责的 `lower_snake_case`；测试为 `test_<功能>.py`。命令行入口放在 `tools/`，可复用方程放在 `prototype/` 或 `mechanics/`，网页代码放在 `workbench/static/`。`README.md`、`AGENTS.md` 等约定文件名保留。
+- 新 Python 模块、工具及普通文档使用简短、表达职责的 `lower_snake_case`；测试为 `test_<功能>.py`。共用命令行入口放在 `tools/`，可微原型的两个显式研究入口随 `diff_proto/` 发布。可复用主线方程放在 `prototype/` 或 `mechanics/`，网页代码放在 `workbench/static/`。`README.md`、`AGENTS.md` 等约定文件名保留。
 - 配置 ID 使用稳定的型号或 `lower_snake_case`，例如 `99755`、`cr_baseline`；可读名称放在 `label`，来源说明放在 `source_note`。修改数值时保留完整配置和来源，不以显示名称代替物理签名。
 - 单位使用 mm、N、s、MPa；新接口字段标明单位。现有 `softcut-config/1`、`softcut-result/1` 字段按[数据格式](docs/workbench.md)保持兼容，例如 `depth_mm`、`fz_N`，不为统一字母大小写随意更名。公开 Fy 对应求解器 x，Fyz 是面内合力大小。
 - 手工研究输出采用 `outputs/<研究主题>_<YYYYMMDD>/<工况>/`；工作台使用自动生成的 UTC 时间加唯一编号。机器文件名固定为 `config.json`、`result.json`、`audit.json`、`result.bundle.json`、`curves.csv` 等；具体目录结构以[工作台说明](docs/workbench.md)为准。参数和预算写入配置，不靠冗长目录名编码全部工况。
