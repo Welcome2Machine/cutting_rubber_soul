@@ -54,3 +54,74 @@ class RigidBladeReference:
             py,px=np.unravel_index(np.argmax(part),part.shape);candidates.append([px,py])
         agreement=float(np.linalg.norm(np.diff(candidates,axis=0)))
         return xy,float(scores[iy,ix]),agreement
+
+class UpperShaftReference:
+    """Independent rigid-body texture bands. The nose only locates the ROI in frame zero."""
+    def __init__(self, frame, tip):
+        self.grid = FixedGridProcessor(grid_0915_config())
+        self.tip = np.asarray(tip, float)
+        x, y = np.rint(self.tip).astype(int)
+        self.left = x-6
+        self.bands = []
+        initial = self._strip(frame)
+        for top in (max(3, y-125), y-95, y-67):
+            patch = initial[top:top+24, 13:26]
+            if top >= 0 and top+24 <= y-30 and patch.shape == (24, 13) and patch.std() >= 4:
+                self.bands.append((top, patch.copy()))
+        if len(self.bands) < 2:
+            raise ValueError("Fewer than two textured axial bands clear of the nose")
+        self.last = np.zeros(2)
+        self.gap = 0
+
+    def _strip(self, frame):
+        # The grid is registered to fixed sensor coordinates. Its native row and column offsets matter.
+        im = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+        start = self.left-13
+        strip = im[:, start:start+39].copy()
+        cfg = self.grid.config
+        for y in cfg.horizontal_lines:
+            strip[y] = ((strip[y-1].astype(np.uint16)+strip[y+1]+1)//2).astype(np.uint8)
+        for x in cfg.vertical_lines:
+            j = x-start
+            if 0 < j < strip.shape[1]-1:
+                strip[:,j] = ((strip[:,j-1].astype(np.uint16)+strip[:,j+1]+1)//2).astype(np.uint8)
+        return strip
+
+    def _match(self, strip, radius):
+        candidates = []
+        for top, patch in self.bands:
+            a = max(0, top+round(self.last[1])-radius)
+            b = min(len(strip), top+round(self.last[1])+radius+len(patch)+1)
+            if b-a < len(patch):
+                continue
+            scores = cv2.matchTemplate(strip[a:b], patch, cv2.TM_CCOEFF_NORMED)
+            _, score, _, (x,y) = cv2.minMaxLoc(scores)
+            if score < .67:
+                continue
+            dy = 0.
+            if 0 < y < len(scores)-1:
+                l,m,r = map(float,scores[y-1:y+2,x])
+                if 2*m > l+r+1e-6:
+                    dy = float(np.clip(.5*(l-r)/(l-2*m+r), -.5, .5))
+            candidates.append((x-13, a+y+dy-top, score))
+        if len(candidates) < 2:
+            return None
+        a = np.asarray(candidates)
+        distances = np.linalg.norm(a[:,None,:2]-a[None,:,:2],axis=2)
+        groups = distances <= 2.
+        best = max(groups, key=lambda g: (g.sum(),a[g,2].sum()))
+        if best.sum() < 2:
+            return None
+        self.last = np.median(a[best,:2],axis=0)
+        return self.last.copy(), float(a[best,2].min()), float(np.max(distances[np.ix_(best,best)])), int(best.sum())
+
+    def locate(self, frame):
+        strip = self._strip(frame)
+        match = self._match(strip, min(24, 9+3*self.gap))
+        if match is None:
+            match = self._match(strip, len(strip))
+        if match is None:
+            self.gap += 1
+            return np.full(2,np.nan), np.nan, np.nan, 0
+        self.gap = 0
+        return match

@@ -4,7 +4,26 @@
 
 ## 使用
 
-根目录唯一 Python 入口为 `softcut.py`。运行 `python softcut.py --help` 查看命令，子命令后加 `--help` 查看参数。
+常规追踪入口为 `softcut.py`。运行 `python softcut.py --help` 查看命令，子命令后加 `--help` 查看参数。
+
+### 200 fps 侧视测量
+
+在本项目目录内使用已有 Python 环境和 NumPy、SciPy、OpenCV、Matplotlib。下列 PowerShell 命令使用一个现有 1014 工程档案；`$archive` 是包含 `data/videos/20261014` 和 `results` 的原工程，`$consumer` 是含原版 `tools/sync_force_video.py` 的主仓库目录。设置 `$dest` 为档案以外的新目录。
+
+```powershell
+$case = '1014n33a1'
+$q = Join-Path $dest ("qualification_" + $case)
+python -m src.workflows.optical_qualification --archive $archive --case $case --method legacy --output $q
+python -m src.workflows.optical_qualification --archive $archive --case $case --method qualified --output $q
+python -m src.workflows.qualification_report --output $q
+python -m src.workflows.run_trial --archive $archive --case $case --qualification $q --consumer-root $consumer --output (Join-Path $dest $case)
+```
+
+57° 的试次 ID 为 `1014n57a1`。每个角度使用各自的初始纹理基准和静止底噪。金属掩膜膨胀边距由 `--blade-margin-px` 设置，基准和试次应使用同一值，默认 4 px。若有同试次原时间测力记录，在最后一条增加 `--force` 和 CSV 路径即可运行完整双路同步。视频按源帧号映射 200 Hz，能读出画面内相机毫秒时采用该时戳，时钟冲突单列。输出保留两个正方向，图像 y 向下、刀身 z 向上。
+
+核查末段多张原图后可用 `--reviewed-cleft-x-px MIN MAX` 给出贯穿上表面邻域的可见裂缝横坐标带。两侧少一侧、材料次序冲突或缺少可独立辨认的裂缝时，切点输出缺测。33° 本次审图使用 488–498 px，57° 缺少可确认的终态裂缝。底噪、区间依据、源视频指纹、留出误差覆盖率以及每帧时钟状态在结果包内。
+
+固定材料 NPZ 通过 `np.load(path, allow_pickle=False)` 读取。共有 ID 使用 `all_clip_common_id`，逐端点与连续历史分别使用 `displacement_endpoint_supported` 和 `all_intermediate_measurement_supported`。只取 `valid` 仍不足以授予完整体力学资格。`cycle_material_*` 保留独立帧号下的较长诊断窗口，超出有注册材料图像的时段可在 `frames.csv` 查到缺测。大数据、复核视频和核查图保存在交付目录。
 
 | 命令 | 功能 |
 |---|---|
