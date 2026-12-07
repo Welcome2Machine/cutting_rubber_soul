@@ -1,11 +1,11 @@
 # Repository requirements
 
-## Current user task and ownership (2026-11-30)
+## Current user task and ownership (2026-12-07)
 
 Read [single current task](../../researchtopic/research_prototype_task.md), [current results](docs/research_status.md), [System B environment](../../docs/environment.md) and [Git rules](../../docs/git_workflow.md).
 The server is the sole execution owner on codex/deformation-sliding-baseline, under <USER_WORK_ROOT>; the local agent is paused. Prior 3mm/601-state and fracture tasks are historical.
 
-Preserve established source/data identities. The six graded Q4 histories at 33, 45 and 57 degrees are archived. The current 33-degree comparison measures the effect of releasing width motion using the two old Q4 trajectories and a matched finite-width tied control. Both new cases start with their own stress-free material and contact histories. Preserve strict preparation, native force acceptance, continuous physical chords and independent SA observation. Track shallow accuracy per output. Reuse completed B1-B6 evidence; numerical/compute repairs are authorized when supported by a concrete defect. Changes to physical constitutive/contact laws, specimen support or geometry need physical evidence.
+Preserve established source/data identities. The eight 1.450 mm angle/friction cases use the graded P1 plane-strain long-path mesh, one common material, strict preparation from each case's own clearance and independent histories. Retain native force acceptance, continuous physical chords and independent SA observation. The graded Q4 histories and the 33-degree finite-width comparison provide separate evidence for discretization and side displacement. Track accuracy per output. Changes to physical constitutive/contact laws, specimen support or geometry need physical evidence.
 
 ## Physical scope and interpretation
 

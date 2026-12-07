@@ -1,4 +1,4 @@
-"""Bounded 0/33/57-degree Maxwell cases, each from its own rest state.
+"""Bounded Maxwell indentation cases with independent material histories.
 
 One common material and performance policy; advance after each outcome.
 Actual accepted histories, whole-path audits and HTML remain in the chosen output.
@@ -358,6 +358,7 @@ def run_case(out,manifest,job,state,*,command_factory=None):
                     if result['mechanics_completed'] and len(eligible)!=len(read(folder/'result.json')['steps']):
                         raise ValueError('Final authenticated trace did not cover the full solver path')
                     result.update(qualified_depth_mm=final['depth_mm'],qualified_states=len(eligible),
+                        qualified_fz_n=final['force']['reaction_fz_n'],qualified_fx_n=final['force']['reaction_x_n'],
                         sa_endpoint=final['sliding_amount'],
                         sa_unique_states=sum(s['sliding_amount']['status']=='native_nose_contact' for s in eligible),
                         sa_native_support_states=sum(bool(s['sliding_amount']['native_supported']) for s in eligible),
@@ -391,7 +392,7 @@ def run_case(out,manifest,job,state,*,command_factory=None):
 def export_summary(out,state):
     """Keep only observed accepted curves; no interpolation of missing contact."""
     if any('case_id' in j for j in state['jobs']):
-        fields=['case_id','angle','mu','status','run_purpose','solve_status','audit_status','export_status','accepted_states','qualified_states','qualified_depth_mm',
+        fields=['case_id','angle','mu','status','run_purpose','solve_status','audit_status','export_status','target_mm','accepted_states','qualified_states','qualified_depth_mm','qualified_fz_n','qualified_fx_n',
                 'sa_unique_states','sa_native_support_states','mechanics_completed','fresh_audit_passed','fz_2mm_n','fx_2mm_n','pole_last_mm',
                 'pole_last_depth_mm','pole_valid_fraction','pole_endpoint_status','wall_elapsed_s',
                 'error','export_error','output','result_sha256','audit_sha256','peak_solver_memory_bytes','min_j','fine_halfwidth_mm','contact_address_abs_max_mm','footprint_leaves_fine_band']
@@ -782,7 +783,7 @@ def main():
             manifest['material_points']=str(grid)
             inputs[str(grid)]=hashlib.sha256(grid.read_bytes()).hexdigest()
             checkpoints=(.25,.5,1.,1.5,2.)
-            manifest['diagnostic_depths_mm']=[v for v in checkpoints if v<=args.depth]
+            manifest['diagnostic_depths_mm']=[v for v in checkpoints if v<args.depth-1e-10]+[args.depth]
         manifest['require_window_review']=settings.get('require_window_review',False)
         if type(manifest['require_window_review']) is not bool or (manifest['require_window_review'] and
                 (not args.observation_protocol or args.depth!=.25)):
@@ -807,7 +808,8 @@ def main():
                            budgets['audit_seconds']+budgets['export_seconds']+budgets['setup_seconds'])
                 if not job['options'].get('parent_chord_search') or not 0<job['options'].get('preparation_force_tolerance_n',math.inf)<=1e-6 or not job['options'].get('friction_velocity_mm_s'):
                     raise ValueError('Strict preparation, parent path and physical friction time are required')
-                if any(abs(v/job['increment']-round(v/job['increment']))>1e-8 for v in manifest['diagnostic_depths_mm']):
+                # The solver explicitly appends its terminal depth, including a shorter final increment.
+                if any(abs(v/job['increment']-round(v/job['increment']))>1e-8 for v in manifest['diagnostic_depths_mm'][:-1]):
                     raise ValueError('Diagnostic depths must be actual output-grid anchors')
             options={k:v for k,v in job['options'].items() if k!='minimum_increment_mm'}
             host=make_problem(angle=job['angle'],mu=job['mu'],**material,**options)

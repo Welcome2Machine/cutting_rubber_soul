@@ -72,7 +72,9 @@ fw_dir="$D/finite_width33"
   --refined "$fw_dir/A33_Q1_W16_free" --output "$fw_dir/report"
 ```
 
-从仓库根执行 `runs/server_intact/control.sh CASE_ID status`、`log`、`pause` 或 `resume`。四边形批次按角度 33、45、57 和分辨率 Q1、Q2 组合命名，例如 `A45_Q2_2mm`。每案 4 物理核、6 GiB，Q1/Q2 墙钟分别为 22/55 h。历史三角形批次的唯一 ID 为 `A33_H1_2mm`、`A33_H2_2mm`、`A57_H1_2mm`、`A57_H2_2mm`。每条有独立 manifest、源码摘要、预算、输出和 Slurm allocation，使用 `--no-requeue`。实际作业号存于 `runs/server_intact/long_validation/CASE_ID.jobid`。首次逐步日志在 `runs/server_intact/CASE_ID/CASE_ID/run.log`，Slurm stdout/stderr 在 `runs/server_intact/logs/rubber_CASE_ID.JOBID.out` 和同名 `.err`。控制入口跟随当前 attempt，重启前要有已收回的合作暂停回执。已消耗的求解、审查、导出和总墙钟均随 attempt 扣除。尚在排队的作业由该入口按提交回执执行 Slurm hold/release。原角度简写仅用于旧浅窗。
+从仓库根执行 `runs/server_intact/control.sh CASE_ID status`、`log`、`pause` 或 `resume`。本批 ID 为 `A{0,33,45,57}_{DRY,LUB}_1450` 的八种组合，例如 `A45_LUB_1450`。实际回执在 `runs/server_intact/friction_1450/CASE_ID.jobid`，每案 4 物理核、6 GiB、20 h 墙钟。首次逐步日志在 `runs/server_intact/CASE_ID/CASE_ID/run.log`，Slurm stdout/stderr 在 `runs/server_intact/logs/rubber_CASE_ID.JOBID.out` 及同名 `.err`。终态记录在每案的 `queue_status.json`，已审查前缀的场数据、独立 SA 和能量账按原目录结构保存。排队中的作业按回执挂起或释放；运行中合作暂停，恢复沿用检查点和剩余预算。
+
+旧四边形批次的 ID 例如 `A45_Q2_2mm`，每案 4 物理核、6 GiB，Q1/Q2 墙钟分别为 22/55 h。旧三角形 2 mm 批次为 `A33_H1_2mm`、`A33_H2_2mm`、`A57_H1_2mm`、`A57_H2_2mm`。两批回执保存在 `runs/server_intact/long_validation/CASE_ID.jobid`。原角度简写仅用于旧浅窗。
 
 ```bash
 squeue -j JOBID

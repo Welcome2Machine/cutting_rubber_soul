@@ -1,6 +1,6 @@
 # Integration workspace
 
-Current task (2026-11-30): compare the 33-degree finite-width free sides and tied-width control with the audited Q4 histories on Kyoto System B.
+Current task (2026-12-07): submit eight intact A/R20 trajectories at 0, 33, 45 and 57 degrees with paired dry and effective lubricated friction. The vertical stroke is 1.450 mm at 0.200 mm/s. Stop at scheduler receipts.
 Active branch: codex/deformation-sliding-baseline. Work root: <USER_WORK_ROOT>.
 The local agent is paused. Read the single task and docs/environment.md; historical fracture/server
 rounds are references, not active instructions. Numerical repairs are authorized; physics changes need evidence.

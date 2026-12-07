@@ -1,6 +1,6 @@
 # SoftCut Solution · 橡胶斜向压入研究
 
-**当前入口：2026-11-30，京都大学 System B。** 当前在 33° 将允许自由侧面鼓起的有限宽模型与同网格锁宽控制、旧二维平面应变结果相比较。服务器负责无断裂 A/R20 数值可信度与 sliding amount（SA）研究，本地 agent 暂停。活动分支为 `codex/deformation-sliding-baseline`，工作根由用户启动提示词指定，以 `<USER_WORK_ROOT>` 表示。
+**2026-12-07，京都大学 System B。** 当前比较 A/R20 双刃在 0°、33°、45°、57° 和两种有效摩擦系数下的无断裂响应。八案均以 0.200 mm/s 竖直下压 1.450 mm。二维长程力、面内位移及原材料接触地址（SA）与先前 33° 三维自由侧面证据分别记录。活动分支为 `codex/deformation-sliding-baseline`，工作根由启动提示词指定。
 
 ## 新 agent 只需先读这些
 

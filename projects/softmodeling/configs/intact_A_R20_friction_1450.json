@@ -1,0 +1,124 @@
+{
+  "run_purpose": "exploratory_long",
+  "loading": {
+    "target_mm": 1.45,
+    "loading_rate_mm_s": 0.2,
+    "increment_mm": 0.0025
+  },
+  "material": {
+    "equilibrium_shear": 0.10640000000000001,
+    "bulk_modulus": 23.3433333333333,
+    "maxwell_shear": 0.9424,
+    "relaxation_s": 1.7
+  },
+  "common": {
+    "blade_shape": "double",
+    "tip_radius": 0.02,
+    "blade_thickness": 0.24577088241513723,
+    "blade_angle": 13.31684633759535,
+    "dhat": 0.00125,
+    "local_spacing": 0.05,
+    "surface_spacing": 0.005,
+    "coarse_spacing": 0.75,
+    "fine_halfwidth": 0.8,
+    "nose_facets": 64,
+    "drop_s": 7.0,
+    "preparation_clearance_mm": 0.005,
+    "friction_velocity_mm_s": 0.0004,
+    "minimum_increment_mm": 0.00015625,
+    "blade_spacing": 0.025,
+    "enforce_physical_chord": true,
+    "element": "p1",
+    "size_gradient": 0.4,
+    "contact_layer_depth": 0.0,
+    "preparation_force_tolerance_n": 1e-06,
+    "parent_chord_search": true
+  },
+  "material_points": "reference_points.npz",
+  "setup_allowance_s": 1800,
+  "audit_allowance_s": 5400,
+  "export_allowance_s": 5400,
+  "minimum_free_bytes": 17179869184,
+  "cases": [
+    {
+      "case_id": "A0_DRY_1450",
+      "profile": "a_low_profile",
+      "angle": 0,
+      "mu": 0.35,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A0_LUB_1450",
+      "profile": "a_low_profile",
+      "angle": 0,
+      "mu": 0.1,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A33_DRY_1450",
+      "profile": "a_low_profile",
+      "angle": 33,
+      "mu": 0.35,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A33_LUB_1450",
+      "profile": "a_low_profile",
+      "angle": 33,
+      "mu": 0.1,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A45_DRY_1450",
+      "profile": "a_low_profile",
+      "angle": 45,
+      "mu": 0.35,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A45_LUB_1450",
+      "profile": "a_low_profile",
+      "angle": 45,
+      "mu": 0.1,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A57_DRY_1450",
+      "profile": "a_low_profile",
+      "angle": 57,
+      "mu": 0.35,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    },
+    {
+      "case_id": "A57_LUB_1450",
+      "profile": "a_low_profile",
+      "angle": 57,
+      "mu": 0.1,
+      "increment": 0.0025,
+      "seconds": 57600,
+      "attempt_seconds": 240,
+      "max_rejections": 8
+    }
+  ]
+}
