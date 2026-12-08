@@ -1,6 +1,6 @@
 # SoftCut Solution · 橡胶斜向压入研究
 
-**2026-12-07，京都大学 System B。** 当前比较 A/R20 双刃在 0°、33°、45°、57° 和两种有效摩擦系数下的无断裂响应。八案均以 0.200 mm/s 竖直下压 1.450 mm。二维长程力、面内位移及原材料接触地址（SA）与先前 33° 三维自由侧面证据分别记录。活动分支为 `codex/deformation-sliding-baseline`，工作根由启动提示词指定。
+**2026-12-08，京都大学 System B。** A/R20 双刃在 0°、33°、45°、57° 和两种有效摩擦系数下的八个作业均已结束，竖直速度为 0.200 mm/s。五案达到目标 1.450 mm，45° 低摩擦及 57° 两案的接受段分别止于 0.1353125、0.1259375、0.171875 mm。八案共 3,085 态通过审查。活动分支为 `codex/deformation-sliding-baseline`。[逐案终态](projects/softmodeling/docs/research_status.md) · [Fz–深度图](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-R20-friction-1450um-Fz-20261208.png) · [下载结果包](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-R20-friction-1450um-results-20261208.zip)
 
 ## 新 agent 只需先读这些
 
@@ -15,7 +15,7 @@
 
 研究完整橡胶在斜面支撑上的竖直压入，先验证力、材料变形、摩擦与接触地址的数值可信度，再分析滑移成因及切割定位。SA 是当前接触位置对应的**原材料表面坐标减初始下刀坐标**，不同于材料位移或累计界面滑程。
 
-本批使用三细边接一粗边的共节点 Q4 网格，在刀尖附近布置密方格，向基座和远端逐级变粗。A/R20 双刃在 33°、45°、57° 的六条 Q4 轨迹均已结束，880 个接受态通过原生审查。六案目标均为 2.000 mm，实际终点在 0.3275–0.4275 mm。57° 两档均通过旧 0.18 mm 阻塞区。在 0–0.25 mm 共同窗口，三个角度的竖向力均达到双档差异目标，水平力均超差。历史 P1 的两条 33° 轨迹均已审查至 2 mm，57° 两档分别止于 0.1578125 和 0.15421875 mm。[有限元模型、参数与数据处理](projects/softmodeling/docs/intact_q4_methods.md) · [当前结果、精度与作业控制](projects/softmodeling/docs/research_status.md)
+四角度干摩擦与低摩擦对照复用局部加密 P1 三角网格。先前的共节点 Q4 网格批次在刀尖附近布置密方格，向基座和远端逐级变粗。33°、45°、57° 的六案目标均为 2.000 mm，实际终点在 0.3275–0.4275 mm，880 个接受态通过原生审查。57° 两档均通过旧 0.18 mm 阻塞区。在 0–0.25 mm 共同窗口，三个角度的竖向力均达到双档差异目标，水平力均超差。采用较窄接触激活距离的历史 P1 两条 33° 轨迹均已审查至 2 mm，57° 两档分别止于 0.1578125 和 0.15421875 mm。[有限元模型、参数与数据处理](projects/softmodeling/docs/intact_q4_methods.md) · [当前结果、精度与作业控制](projects/softmodeling/docs/research_status.md)
 
 ## 代码地图
 
