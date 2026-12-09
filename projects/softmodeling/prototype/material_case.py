@@ -36,6 +36,8 @@ def signature(p):
         value['parent_chord_search'] = True
     if p.enforce_physical_chord:
         value["enforce_physical_chord"] = True
+    if getattr(p, 'chord_subdivision_level', 6) != 6:
+        value['chord_subdivision_level'] = p.chord_subdivision_level
     return value
 
 
@@ -203,12 +205,17 @@ def make_problem(*,angle,equilibrium_shear,maxwell_shear,relaxation_s,loading_ra
                  fine_halfwidth=3.,coarse_spacing=None,contact_layer_depth=0.,reference_layout=None,size_gradient=.4,drop_s=None,dhat=.0025,
                  preparation_clearance_mm=None,friction_smoothing_mm=1e-5,enforce_physical_chord=False,
                  blade_shape=None,friction_velocity_mm_s=None,friction_globalization='model-error',
-                 predictor='secant',max_iterations=500,parent_chord_search=False,preparation_force_tolerance_n=None):
+                 predictor='secant',max_iterations=500,parent_chord_search=False,preparation_force_tolerance_n=None,
+                 chord_subdivision_level=6):
     """Shared construction for actual-angle runs and completed-reference audits."""
     if not all(np.isfinite(a) and 1 <= a <= 4 for a in (equilibrium_alpha,maxwell_alpha)):
         raise ValueError('Explicit candidate exponents must be in [1, 4]')
     if type(max_iterations) is not int or max_iterations < 1:
         raise ValueError('max_iterations must be a positive integer')
+    if type(chord_subdivision_level) is not int or not 6 <= chord_subdivision_level <= 12:
+        raise ValueError('Chord subdivision level must be an integer from 6 through 12')
+    if chord_subdivision_level > 6 and not enforce_physical_chord:
+        raise ValueError('Extended chord certification requires whole-step protection')
     if type(parent_chord_search) is not bool or (parent_chord_search and (not enforce_physical_chord or mu <= 0)):
         raise ValueError('Parent chord search requires frictional PTC with whole-step protection')
     if preparation_force_tolerance_n is not None and (mu <= 0 or not np.isfinite(preparation_force_tolerance_n)
@@ -226,6 +233,7 @@ def make_problem(*,angle,equilibrium_shear,maxwell_shear,relaxation_s,loading_ra
         drop_s=drop_s,preparation_clearance_mm=preparation_clearance_mm,
         friction_smoothing_mm=friction_smoothing_mm,enforce_physical_chord=enforce_physical_chord)
     p.parent_chord_search=parent_chord_search
+    p.chord_subdivision_level=chord_subdivision_level
     p.preparation_force_tolerance_n=preparation_force_tolerance_n
     p.stagnation_window=40
     if maxwell_alpha != 2.:

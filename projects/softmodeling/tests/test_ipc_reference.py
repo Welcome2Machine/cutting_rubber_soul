@@ -51,6 +51,19 @@ class DeterminantPathTests(unittest.TestCase):
         p.safe_step = lambda x,d: float('nan')
         self.assertTrue(np.isnan(p.physical_chord_certificate(start, end)['safe_fraction']))
 
+    def test_extended_chord_requires_all_panels_to_pass(self):
+        p = object.__new__(IPCProblem)
+        start, end = np.array([0.]), np.array([1.])
+        def narrow_gap(x, delta):
+            near = x[0] <= .48 <= x[0]+delta[0]
+            return .8 if near and delta[0] > 1/128 else 1.
+        p.safe_step = narrow_gap
+        self.assertLess(p.physical_chord_certificate(start, end)['safe_fraction'], 1.)
+        p.chord_subdivision_level = 12
+        proof = p.physical_chord_certificate(start, end)
+        self.assertEqual(proof['safe_fraction'], 1.)
+        self.assertEqual(proof['checked_segments'], 15)
+
     def test_linear_double_root_and_no_root(self):
         F = np.eye(2)[None]
         for D, expected in ((np.diag([-2.0, 0.0]), 0.45), (-2 * np.eye(2), 0.45), (np.eye(2), 1.0)):
@@ -396,6 +409,8 @@ class NativeIPCTests(unittest.TestCase):
         proof = p.physical_chord_certificate(x, x+v)
         self.assertLess(proof['safe_fraction'], .21)
         self.assertLessEqual(proof['unresolved_interval'][0], .21)
+        p.chord_subdivision_level = 12
+        self.assertLess(p.physical_chord_certificate(x, x+v)['safe_fraction'], .21)
         self.assertFalse(p.ipc.has_intersections(p.cmesh, (x + alpha * v)[p.surface]))
 
     def test_runner_records_acceptance_and_failure_without_false_success(self):

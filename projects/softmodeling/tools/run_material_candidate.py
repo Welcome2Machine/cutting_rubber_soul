@@ -192,6 +192,8 @@ def main():
     parser.add_argument('--enforce-physical-chord',action='store_true',
         help='Reject unsafe full accepted loading chords before committing histories')
     parser.add_argument('--parent-chord-search',action='store_true')
+    parser.add_argument('--chord-subdivision-level',type=int,choices=range(6,13),default=6,
+        help='Maximum dyadic level for certifying the same physical loading chord')
     parser.add_argument('--preparation-force-tolerance-n',type=float)
     parser.add_argument('--physical-core-affinity',action='store_true')
     parser.add_argument('--blade-spacing',type=float,
@@ -299,6 +301,8 @@ def main():
     if (args.friction_globalization,args.predictor,args.max_iterations)!=('model-error','secant',500):
         report['solver_policy'].update(friction_globalization=args.friction_globalization,
             predictor=args.predictor,max_iterations=args.max_iterations)
+    if args.chord_subdivision_level != 6:
+        report['solver_policy']['chord_subdivision_level']=args.chord_subdivision_level
     report['settings']={k:str(v) if isinstance(v,Path) else v for k,v in report['settings'].items()}
     write_json(out/'result.json',report)
     if args.experiment:
@@ -322,7 +326,7 @@ def main():
                 'relaxation_s','loading_rate','bulk_modulus','mu','equilibrium_alpha','maxwell_alpha','blade_spacing',
                 'blade_thickness','blade_angle','element','tip_radius','local_spacing','surface_spacing','coarse_spacing','contact_layer_depth','reference_layout','size_gradient',
                 'fine_halfwidth','nose_facets','drop_s','dhat','preparation_clearance_mm','friction_smoothing_mm','enforce_physical_chord','blade_shape','friction_velocity_mm_s',
-                'friction_globalization','predictor','max_iterations','parent_chord_search','preparation_force_tolerance_n')}
+                'friction_globalization','predictor','max_iterations','parent_chord_search','preparation_force_tolerance_n','chord_subdivision_level')}
             def build_problem():
                 result=make_problem(**construction)
                 result.queue_checkpoint=checkpoint

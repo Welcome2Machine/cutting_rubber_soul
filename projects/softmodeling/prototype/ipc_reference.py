@@ -679,7 +679,8 @@ class IPCProblem:
         return best
 
     def physical_chord_certificate(self, start, end):
-        return certify_loading_chord(self.safe_step, start, end)
+        return certify_loading_chord(self.safe_step, start, end,
+                                     max_level=getattr(self, 'chord_subdivision_level', 6))
 
     def _check_accepted_physical_chord(self, x, accepted):
         """Opt-in gate before predictor/material/damage commits, not an audit hook."""
@@ -1041,7 +1042,7 @@ def solve_friction_balance(problem, x, depth, deadline):
     raise LoadStepFailure(f"IPC friction pseudo-transient iteration budget: "
                        f"depth={depth:g} mm, residual={norm:.6g} N, limit={problem.max_iterations}")
 
-def certify_loading_chord(safe_step, start, end):
+def certify_loading_chord(safe_step, start, end, *, max_level=6):
     """Certify the same linear physical path using bounded geometric subdivision."""
     whole = float(safe_step(start, end-start))
     certificate = dict(safe_fraction=whole, initial_safe_fraction=whole, checked_segments=1)
@@ -1061,7 +1062,7 @@ def certify_loading_chord(safe_step, start, end):
         certificate['checked_segments'] += 1
         if fraction >= 1. and np.isfinite(fraction):
             continue
-        if not np.isfinite(fraction) or fraction <= 0. or level >= 6:
+        if not np.isfinite(fraction) or fraction <= 0. or level >= max_level:
             certificate.update(safe_fraction=lo, unresolved_interval=[lo, hi],
                                unresolved_segment_fraction=fraction)
             return certificate

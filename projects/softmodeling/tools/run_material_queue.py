@@ -663,7 +663,7 @@ def main():
                  'local_spacing','surface_spacing','fine_halfwidth','coarse_spacing','contact_layer_depth','reference_layout','size_gradient','drop_s',
                  'preparation_clearance_mm','friction_velocity_mm_s','enforce_physical_chord',
                  'minimum_increment_mm','blade_spacing','friction_globalization','predictor','max_iterations',
-                 'preparation_force_tolerance_n','parent_chord_search'}
+                 'preparation_force_tolerance_n','parent_chord_search','chord_subdivision_level'}
         for case in settings['cases']:
             name=case['case_id']
             if not re.fullmatch(r'[A-Za-z0-9_]+',name) or any(j['name'].lower()==name.lower() for j in jobs):
