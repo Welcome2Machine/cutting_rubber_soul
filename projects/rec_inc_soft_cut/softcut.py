@@ -9,6 +9,7 @@ COMMANDS = {
     'measure': ('src.workflows.measurement', 'Measure blade/contact geometry from saved tracks'),
     'motion': ('src.workflows.motion', 'Measure material motion relative to the blade'),
     'slip': ('src.workflows.sliding', 'Compute paired sliding estimates to explicit cutoffs'),
+    'visible-entry': ('src.workflows.visible_entry', 'Locate a visible right-flank entry and estimate its original rubber-surface address'),
     'batch': ('src.workflows.batch', 'Run the complete pipeline from a case manifest'),
     'gallery': ('src.workflows.gallery', 'Render text-free reviews, static plots and PPT videos'),
     'optimize': ('src.workflows.optimize', 'Benchmark optional deformation and surface-mapping candidates'),
