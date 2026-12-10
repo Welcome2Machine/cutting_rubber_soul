@@ -23,7 +23,12 @@ def _design(X, relative_xy, tangent, normal):
 
 def fit_objective_velocity(X, current_relative_xy, tangent, normal, relative_velocity,
                            weights, C, contact_relative_xy, contact_tangent,
-                           contact_normal, *, floor, maximum_condition):
+                           contact_normal, *, floor, maximum_condition, diagnostics=None):
+    """Optionally record why the fit stopped, without changing the estimator."""
+    def record(reason, **values):
+        if diagnostics is not None:
+            diagnostics.update(reason=reason, **values)
+
     Z = _design(X, current_relative_xy, tangent, normal)
     E = _design(C[None], np.asarray(contact_relative_xy)[None],
         np.asarray(contact_tangent)[None], np.asarray(contact_normal)[None])[0]
@@ -32,6 +37,7 @@ def fit_objective_velocity(X, current_relative_xy, tangent, normal, relative_vel
     base = np.asarray(weights, float); w = base.copy()
     p = X.shape[1]
     if np.linalg.matrix_rank(X) < p:
+        record('position_basis_rank')
         return None
 
     def solve(w):
@@ -42,9 +48,11 @@ def fit_objective_velocity(X, current_relative_xy, tangent, normal, relative_vel
         tol = np.finfo(float).eps*max(A.shape)*s[0]*10.
         rank = int(np.sum(s > tol))
         if rank == 0:
+            record('zero_velocity_rank', rank=rank)
             return None
         condition = float((s[0]/s[rank-1])**2)
         if condition > maximum_condition:
+            record('condition_limit', rank=rank, condition=condition)
             return None
         # Nonunique coefficient decompositions are harmless only if contact
         # evaluation annihilates their exact nullspace. Never truncate a weak
@@ -52,6 +60,7 @@ def fit_objective_velocity(X, current_relative_xy, tangent, normal, relative_vel
         null = Vt[rank:]
         ambiguity = float(np.linalg.norm(E@null.T, ord=2)) if len(null) else 0.
         if ambiguity > 1.e-8*max(float(np.linalg.norm(E, ord=2)), 1.):
+            record('contact_nullspace', rank=rank, condition=condition, ambiguity=ambiguity)
             return None
         inverse = (Vt[:rank].T/(s[:rank]**2))@Vt[:rank]
         beta = Vt[:rank].T@((U[:, :rank].T@y)/s[:rank])
@@ -69,6 +78,7 @@ def fit_objective_velocity(X, current_relative_xy, tangent, normal, relative_vel
     if solution is None:
         return None
     beta, inverse, rank, condition, ambiguity, w = solution
+    record('estimated', rank=rank, condition=condition, ambiguity=ambiguity)
     residual = Z@beta-values
     rms = float(np.sqrt(np.average(np.sum(residual**2, axis=1), weights=w)))
     covariance_factor = E@inverse@E.T
