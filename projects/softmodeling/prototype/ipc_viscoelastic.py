@@ -18,9 +18,10 @@ class ViscoelasticProblem(IPCProblem):
         if friction_velocity_mm_s is not None and not (np.isfinite(friction_velocity_mm_s) and friction_velocity_mm_s>0):
             raise ValueError('Positive friction velocity threshold required')
         self.friction_velocity_mm_s=friction_velocity_mm_s
-        if not all(np.isfinite(x) and x>0 for x in
-                   (maxwell_shear,relaxation_s,loading_rate)):
-            raise ValueError('Explicit positive Maxwell shear, time and loading rate required')
+        if not np.isfinite(maxwell_shear) or maxwell_shear < 0:
+            raise ValueError('Maxwell shear must be finite and nonnegative')
+        if not all(np.isfinite(x) and x>0 for x in (relaxation_s,loading_rate)):
+            raise ValueError('Positive relaxation time and loading rate required')
         if not np.isfinite(kwargs.get('mu',.35)) or kwargs.get('mu',.35)<0:
             raise ValueError('Coulomb coefficient must be finite and nonnegative')
         if bulk_modulus is not None and (not np.isfinite(bulk_modulus) or bulk_modulus<=0):
@@ -37,8 +38,9 @@ class ViscoelasticProblem(IPCProblem):
             self.config.validate()
             if not np.isclose(self.config.bulk_modulus_n_mm2,k,rtol=1e-12,atol=0):
                 raise ValueError('Bulk modulus is not representable at this shear/Poisson ratio')
-        self.material=replace(from_config(self.config),mu_ov=(float(maxwell_shear),),
-                              alpha_ov=(2.,),relaxation_s=float(relaxation_s),
+        self.material=replace(from_config(self.config),mu_ov=(float(maxwell_shear),) if maxwell_shear else (),
+                              alpha_ov=(2.,) if maxwell_shear else (),
+                              relaxation_s=float(relaxation_s) if maxwell_shear else None,
                               viscous_flow='isochoric_maxwell',volumetric=volumetric)
         self.loading_rate=float(loading_rate)
         self.material_metric=np.tile(np.eye(3),(len(self.mesh.integration_nodes),1,1))

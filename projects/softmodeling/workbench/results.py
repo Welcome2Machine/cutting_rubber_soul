@@ -1,7 +1,7 @@
 """Portable intact-Maxwell results from accepted, audited saved states.
 
 This is a read-only postprocessor, not a material update or loading solver.
-The alpha=2 isochoric Maxwell stress uses the COMMITTED inverse viscous metric.
+The isochoric Ogden-Maxwell stress uses the COMMITTED inverse viscous metric.
 Unsupported constitutive laws fail closed. An old source hash is provenance,
 not grounds to discard a saved field whose explicit equation is supported here.
 """
@@ -43,27 +43,31 @@ def _write_json(path, data):
 
 
 def _material_parameters(material):
+    mu, alpha = material.get("mu_eq", ()), material.get("alpha_eq", ())
+    mv, av = material.get("mu_ov", ()), material.get("alpha_ov", ())
     if (material.get("viscous_flow") != "isochoric_maxwell"
             or material.get("volumetric") not in ("quadratic_j", "log_j")
-            or material.get("alpha_eq") not in ([2.], (2.,))
-            or material.get("alpha_ov") not in ([2.], (2.,))
-            or len(material.get("mu_eq", [])) != 1 or len(material.get("mu_ov", [])) != 1):
-        raise ValueError("Field export supports one alpha=2 equilibrium/isochoric-Maxwell branch only")
-    ge, gv, nu = float(material["mu_eq"][0]), float(material["mu_ov"][0]), float(material["poisson"])
-    if not np.isfinite([ge, gv, nu]).all() or ge <= 0 or gv <= 0 or not 0 < nu < .5:
-        raise ValueError("Invalid saved material parameters")
-    return ge, gv, 2 * ge * (1 + nu) / (3 * (1 - 2 * nu))
+            or len(mu)!=1 or len(alpha)!=1 or len(mv)!=len(av) or len(mv)>1):
+        raise ValueError("Field export requires one equilibrium Ogden term and at most one isochoric Maxwell term")
+    ae, ab = float(alpha[0]), float(av[0]) if av else 2.
+    ge, gv = .5*float(mu[0])*ae, .5*float(mv[0])*ab if mv else 0.
+    nu = float(material["poisson"])
+    if (not np.isfinite([ge,gv,ae,ab,nu]).all() or not (1<=ae<=4 and 1<=ab<=4)
+            or ge<=0 or (mv and gv<=0) or not 0<nu<.5):
+        raise ValueError("Invalid saved Ogden material parameters")
+    return ge, gv, 2*ge*(1+nu)/(3*(1-2*nu)), ae, ab
 
 
 def saved_state_fields(reference, positions, triangles, metric, material, *, include_mechanics=False):
     """Return fields, stored energy density and area weights at native material points.
 
-    Cauchy stress = J^(-5/3) [Ge dev(FF^T) + Gv dev(F A F^T)]
+    For alpha=2, Cauchy stress = J^(-5/3) [Ge dev(FF^T) + Gv dev(F A F^T)]
                    + volumetric pressure I, with F33=1 and det(A)=1.
+    Other exponents use the principal isochoric stretches at the same stored metric.
     Principal strains include the zero out-of-plane Green strain. Energy is per
     reference volume (N/mm²), integrated separately with reference area * width.
     """
-    ge, gv, bulk = _material_parameters(material)
+    ge, gv, bulk, ae, av = _material_parameters(material)
     X, x, tri, A = (np.asarray(reference, dtype=float), np.asarray(positions, dtype=float),
                      np.asarray(triangles, dtype=int), np.asarray(metric, dtype=float))
     if X.ndim != 2 or X.shape[1] != 2 or x.shape != X.shape or not np.isfinite([X, x]).all():
@@ -97,9 +101,32 @@ def saved_state_fields(reference, positions, triangles, metric, material, *, inc
     B, Be = F @ F.transpose(0, 2, 1), F @ A @ F.transpose(0, 2, 1)
     def dev(tensor):
         return tensor - np.trace(tensor, axis1=1, axis2=2)[:, None, None] * np.eye(3) / 3
-    stress = J[:, None, None]**(-5/3) * (ge * dev(B) + gv * dev(Be))
-    energy = .5 * J**(-2/3) * (ge * np.trace(B, axis1=1, axis2=2)
-                              + gv * np.trace(Be, axis1=1, axis2=2)) - 1.5 * (ge + gv)
+    if not gv and not np.array_equal(A,np.broadcast_to(np.eye(3), A.shape)):
+        raise ValueError("Pure hyperelastic history must have the identity metric")
+    if ae == av == 2.:
+        stress = J[:, None, None]**(-5/3) * (ge * dev(B) + gv * dev(Be))
+        energy = .5 * J**(-2/3) * (ge * np.trace(B, axis1=1, axis2=2)
+                                  + gv * np.trace(Be, axis1=1, axis2=2)) - 1.5 * (ge + gv)
+        if include_mechanics:
+            nonequilibrium = .5*gv*(J**(-2/3)*np.trace(Be,axis1=1,axis2=2)-3)
+    else:
+        # sigma_iso = mu/J dev(Bbar^(alpha/2)), W_iso = mu/alpha (tr(Bbar^(alpha/2))-3).
+        stress = np.zeros_like(B)
+        energy = np.zeros_like(J)
+        nonequilibrium = np.zeros_like(J)
+        for shear,alpha,tensor,is_viscous in ((ge,ae,B,False),(gv,av,Be,True)):
+            if shear==0:
+                continue
+            eigenvalues,axes = np.linalg.eigh(tensor)
+            if np.any(eigenvalues<=0):
+                raise ValueError("Committed Ogden branch needs positive squared stretches")
+            powers = (J[:,None]**(-2/3)*eigenvalues)**(alpha/2)
+            mu = 2*shear/alpha
+            stress += (mu/J)[:,None,None]*dev((axes*powers[:,None,:])@axes.transpose(0,2,1))
+            branch_energy = mu/alpha*(powers.sum(axis=1)-3)
+            energy += branch_energy
+            if is_viscous:
+                nonequilibrium = branch_energy
     if material["volumetric"] == "quadratic_j":
         pressure = bulk * (J - 1)
         energy += .5 * bulk * (J - 1)**2
@@ -114,10 +141,8 @@ def saved_state_fields(reference, positions, triangles, metric, material, *, inc
                   J=J, displacement_mm=np.linalg.norm(x-X, axis=1))
     if include_mechanics:
         principal_stress, directions = np.linalg.eigh(stress)
-        equilibrium = .5 * ge * (J**(-2/3) * np.trace(B, axis1=1, axis2=2) - 3)
-        nonequilibrium = .5 * gv * (J**(-2/3) * np.trace(Be, axis1=1, axis2=2) - 3)
-        # The non-relaxing volumetric energy belongs to the equilibrium branch.
-        equilibrium += energy - equilibrium - nonequilibrium
+        # Volumetric energy belongs entirely to the equilibrium branch.
+        equilibrium = energy-nonequilibrium
         inplane, inplane_directions = np.linalg.eigh(stress[:, :2, :2])
         fields.update(F=F, cauchy_MPa=stress, principal_stress_MPa=principal_stress,
                       principal_directions=directions,
@@ -168,10 +193,11 @@ def _case_label(report):
     def shown(value):
         return "?" if value is None else f"{float(value):.4g}"
     angle = shown(config.get("inclination_deg"))
-    ge, gv = shown(material["mu_eq"][0]), shown(material["mu_ov"][0])
+    ge, gv, _, ae, av = _material_parameters(material)
+    shape = f" · α∞/αv={shown(ae)}/{shown(av)}" if (ae!=2. or av!=2.) else ""
     mu = shown(config.get("friction_coefficient"))
     radius = shown(report.get("settings", {}).get("tip_radius"))
-    return f"{angle}° · G∞/Gv={ge}/{gv} MPa · μ={mu} · r={radius} mm"
+    return f"{angle}° · G∞/Gv={shown(ge)}/{shown(gv)} MPa{shape} · μ={mu} · r={radius} mm"
 
 
 def triangle_shape(points):
@@ -476,7 +502,7 @@ def export_case(source, output, *, max_frames=11, movie=False, audit_path=None, 
                          fyz_N="sqrt(fy_N^2+fz_N^2); in-plane resultant, no third component",
                          raw_forces="raw_fz_N/raw_fy_N/raw_fyz_N preserve accepted-record values even outside qualified prefix; not certified",
                          force_zero="Raw simulated forces retained, including finite barrier preload at depth zero"),
-        field_method="Direct alpha=2 stress from saved F and committed metric, F33=1; no return map, smoothing or history update",
+        field_method="Direct stored Ogden stress from saved F and committed metric, F33=1; no return map, smoothing or history update",
         field_checks=checks, selected_checkpoints_sha256=hashes,
         animation="Selected accepted states only; uniform playback is not physical time; displacement scale 1",
         limitations=["Intact model: no crack prediction", "Computational qualification is not experimental calibration",

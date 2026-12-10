@@ -56,7 +56,8 @@ def resolved_model(p):
         loading_rate_mm_s=p.loading_rate, initial_depth_mm=p.start,
         physical_time='dt=(depth-previous_depth)/loading_rate; elapsed=(depth-initial_depth)/loading_rate',
         integrator=('full-domain backward Euler momentum, implicit Maxwell and CZM' if getattr(p,'event_mode',False)
-            else 'quasistatic force balance, implicit Maxwell material update; PTC is not physical time'),
+            else 'quasistatic force balance, implicit Maxwell material update; PTC is not physical time' if p.material.mu_ov
+            else 'quasistatic hyperelastic force balance; real time sets the friction increment'),
         inertia=(dict(density_kg_m3=p.event_density_kg_m3,total_mass_n_s2_mm=float(p.mass.sum()),
             mirror_factor=1,blade_mass=0) if getattr(p,'event_mode',False) else None),
         friction=dict(coefficient=p.config.friction_coefficient,
@@ -202,7 +203,7 @@ def make_problem(*,angle,equilibrium_shear,maxwell_shear,relaxation_s,loading_ra
                  equilibrium_alpha=2.,maxwell_alpha=2.,
                  volumetric='quadratic_j',blade_spacing=None,blade_thickness=None,blade_angle=None,
                  element='p1',tip_radius=.02,local_spacing=.05,surface_spacing=.005,nose_facets=64,
-                 fine_halfwidth=3.,coarse_spacing=None,contact_layer_depth=0.,reference_layout=None,size_gradient=.4,drop_s=None,dhat=.0025,
+                 fine_halfwidth=3.,coarse_spacing=None,contact_layer_depth=0.,reference_layout=None,mirror_mesh=False,size_gradient=.4,drop_s=None,dhat=.0025,
                  preparation_clearance_mm=None,friction_smoothing_mm=1e-5,enforce_physical_chord=False,
                  blade_shape=None,friction_velocity_mm_s=None,friction_globalization='model-error',
                  predictor='secant',max_iterations=500,parent_chord_search=False,preparation_force_tolerance_n=None,
@@ -229,14 +230,14 @@ def make_problem(*,angle,equilibrium_shear,maxwell_shear,relaxation_s,loading_ra
         friction_globalization=friction_globalization,hessian_mode='regularized',element=element,
         blade_spacing=blade_spacing,blade_thickness=blade_thickness,blade_angle=blade_angle,
         blade_shape=blade_shape,friction_velocity_mm_s=friction_velocity_mm_s,
-        coarse_spacing=coarse_spacing,contact_layer_depth=contact_layer_depth,reference_layout=reference_layout,size_gradient=size_gradient,
+        coarse_spacing=coarse_spacing,contact_layer_depth=contact_layer_depth,reference_layout=reference_layout,mirror_mesh=mirror_mesh,size_gradient=size_gradient,
         drop_s=drop_s,preparation_clearance_mm=preparation_clearance_mm,
         friction_smoothing_mm=friction_smoothing_mm,enforce_physical_chord=enforce_physical_chord)
     p.parent_chord_search=parent_chord_search
     p.chord_subdivision_level=chord_subdivision_level
     p.preparation_force_tolerance_n=preparation_force_tolerance_n
     p.stagnation_window=40
-    if maxwell_alpha != 2.:
+    if maxwell_shear > 0 and maxwell_alpha != 2.:
         p.material=replace(p.material,mu_ov=(2*maxwell_shear/maxwell_alpha,),alpha_ov=(float(maxwell_alpha),))
     return p
 

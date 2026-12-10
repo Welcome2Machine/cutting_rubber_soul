@@ -174,7 +174,7 @@ class IPCProblem:
         blade_spacing=None,
         blade_thickness=None,
         blade_angle=None, blade_shape=None,
-        coarse_spacing=None, contact_layer_depth=0., reference_layout=None, size_gradient=.4,
+        coarse_spacing=None, contact_layer_depth=0., reference_layout=None, size_gradient=.4, mirror_mesh=False,
         drop_s=None, preparation_clearance_mm=None,
         friction_smoothing_mm=BASELINE["friction_smoothing_mm"],
         enforce_physical_chord=False,
@@ -243,7 +243,7 @@ class IPCProblem:
             refinement_mm=local_spacing,
             surface_spacing_mm=surface_spacing,
             contact_layer_depth_mm=contact_layer_depth,
-            reference_layout=reference_layout, size_gradient=size_gradient,
+            reference_layout=reference_layout, size_gradient=size_gradient, mirror_mesh=mirror_mesh,
             tip_radius_mm=tip_radius,
         )
         self.element = element

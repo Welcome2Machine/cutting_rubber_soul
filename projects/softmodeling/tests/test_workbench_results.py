@@ -101,9 +101,9 @@ def test_committed_metric_is_used_instead_of_elastic_reset():
     assert energy[0] == pytest.approx(1.24/2*(5.25-3))
 
 
-@pytest.mark.parametrize("invalid", [dict(alpha_ov=[1.]), dict(viscous_flow="paper2023")])
+@pytest.mark.parametrize("invalid", [dict(alpha_ov=[0.]), dict(viscous_flow="paper2023")])
 def test_unsupported_material_fails_closed(invalid):
-    with pytest.raises(ValueError, match="alpha=2"):
+    with pytest.raises(ValueError, match="Ogden"):
         saved_state_fields(X, X, TRI, np.eye(3)[None], MATERIAL | invalid)
 
 

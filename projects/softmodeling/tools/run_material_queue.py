@@ -116,7 +116,7 @@ def make_command(manifest,job):
     # below is allowed; the candidate runner repeats its full resume audit.
     for key,value in job.get('options',{}).items():
         flag='--'+key.replace('_','-')
-        if key in ('enforce_physical_chord','parent_chord_search'):
+        if key in ('enforce_physical_chord','parent_chord_search','mirror_mesh'):
             if value:cmd.append(flag)
         else:cmd.extend([flag,str(value)])
     if job.get('resume_source'):cmd+=['--resume',job['resume_source']]
@@ -535,6 +535,8 @@ def main():
     parser.add_argument('--increment',type=float,default=.01)
     parser.add_argument('--seconds',type=float,default=21600.)
     parser.add_argument('--angles',type=int,choices=(60,57,33,30,0),nargs='+',default=[0,33,57])
+    parser.add_argument('--equilibrium-alpha',type=float)
+    parser.add_argument('--maxwell-alpha',type=float)
     parser.add_argument('--equilibrium-shear',type=float,default=.14)
     parser.add_argument('--bulk-modulus',type=float,default=23.34333333333331)
     parser.add_argument('--maxwell-shear',type=float,default=1.24)
@@ -596,8 +598,14 @@ def main():
     if args.blade_spacing is not None and (not math.isfinite(args.blade_spacing) or not 0<args.blade_spacing<=.05):
         parser.error('Blade spacing must be in (0, .05] mm')
     material={k:getattr(args,k) for k in ('equilibrium_shear','bulk_modulus','maxwell_shear','relaxation_s','loading_rate')}
-    if not all(math.isfinite(v) and v>0 for v in material.values()):
-        parser.error('Positive finite material parameters required')
+    if not all(math.isfinite(v) and (v>=0 if k=='maxwell_shear' else v>0) for k,v in material.items()):
+        parser.error('Maxwell shear must be nonnegative and other material parameters positive and finite')
+    for key in ('equilibrium_alpha','maxwell_alpha'):
+        value=getattr(args,key)
+        if value is not None:
+            if not math.isfinite(value) or not 1<=value<=4:
+                parser.error('Explicit candidate exponents must be in [1, 4]')
+            material[key]=value
     try:
         policy=performance_policy(material_batch_size=args.material_batch_size,
             linear_backend=args.linear_backend,linear_threads=args.linear_threads,ipc_threads=args.threads)
@@ -653,6 +661,9 @@ def main():
         path=args.case_config.resolve()
         inputs[str(path)]=hashlib.sha256(path.read_bytes()).hexdigest()
         settings=read(path);jobs=[]
+        for key in ('equilibrium_alpha','maxwell_alpha'):
+            if key in settings.get('material',{}) and settings['material'][key]!=material.get(key,2.):
+                parser.error('Case configuration and command disagree on '+key)
         purpose=settings.get('run_purpose','production')
         if purpose not in ('exploratory_long','production') or (args.run_purpose and args.run_purpose!=purpose):
             parser.error('Run purpose must match the frozen case configuration')
@@ -663,7 +674,7 @@ def main():
                  'local_spacing','surface_spacing','fine_halfwidth','coarse_spacing','contact_layer_depth','reference_layout','size_gradient','drop_s',
                  'preparation_clearance_mm','friction_velocity_mm_s','enforce_physical_chord',
                  'minimum_increment_mm','blade_spacing','friction_globalization','predictor','max_iterations',
-                 'preparation_force_tolerance_n','parent_chord_search','chord_subdivision_level'}
+                 'preparation_force_tolerance_n','parent_chord_search','chord_subdivision_level','mirror_mesh'}
         for case in settings['cases']:
             name=case['case_id']
             if not re.fullmatch(r'[A-Za-z0-9_]+',name) or any(j['name'].lower()==name.lower() for j in jobs):
@@ -712,7 +723,7 @@ def main():
                 raise ValueError('Invalid iteration limit: '+name)
             if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v)
                    or v<0 or (v==0 and k!='contact_layer_depth')
-                   for k,v in opts.items() if k not in ('element','blade_shape','parent_chord_search','enforce_physical_chord','predictor','friction_globalization','reference_layout')):
+                   for k,v in opts.items() if k not in ('element','blade_shape','parent_chord_search','enforce_physical_chord','predictor','friction_globalization','reference_layout','mirror_mesh')):
                 raise ValueError('Invalid numerical setting: '+name)
             if 'reference_layout' in opts:
                 layout_path=(path.parent/opts['reference_layout']).resolve()

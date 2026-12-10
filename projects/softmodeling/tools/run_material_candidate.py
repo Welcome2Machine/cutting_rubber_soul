@@ -206,6 +206,7 @@ def main():
     parser.add_argument('--contact-layer-depth',type=float,default=0.,
                         help='Graded subsurface patch depth (mm), zero retains the original mesh')
     parser.add_argument('--size-gradient',type=float,default=.4,help='Spatial slope of the graded target element size')
+    parser.add_argument('--mirror-mesh',action='store_true',help='Reflect centered graded P1 connectivity across the blade axis')
     parser.add_argument('--reference-layout', help='Interior material-node layout bound to the generated parent mesh')
     parser.add_argument('--surface-spacing',type=float,default=.005)
     parser.add_argument('--coarse-spacing',type=float)
@@ -324,7 +325,7 @@ def main():
         try:
             construction={k:getattr(args,k) for k in ('angle','equilibrium_shear','maxwell_shear',
                 'relaxation_s','loading_rate','bulk_modulus','mu','equilibrium_alpha','maxwell_alpha','blade_spacing',
-                'blade_thickness','blade_angle','element','tip_radius','local_spacing','surface_spacing','coarse_spacing','contact_layer_depth','reference_layout','size_gradient',
+                'blade_thickness','blade_angle','element','tip_radius','local_spacing','surface_spacing','coarse_spacing','contact_layer_depth','reference_layout','mirror_mesh','size_gradient',
                 'fine_halfwidth','nose_facets','drop_s','dhat','preparation_clearance_mm','friction_smoothing_mm','enforce_physical_chord','blade_shape','friction_velocity_mm_s',
                 'friction_globalization','predictor','max_iterations','parent_chord_search','preparation_force_tolerance_n','chord_subdivision_level')}
             def build_problem():

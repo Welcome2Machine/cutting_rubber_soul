@@ -17,6 +17,7 @@ class GeometryOptions:
     contact_layer_depth_mm: float = 0.
     reference_layout: str | None = None
     size_gradient: float = .4
+    mirror_mesh: bool = False
 
     def validate(self, config):
         for name in ('tip_radius_mm', 'refinement_mm', 'surface_spacing_mm'):
@@ -157,6 +158,11 @@ def optimize_reference_layout(sn, triangles, deformed_samples, movable, step_mm)
 def intact_mesh(config, options, *, fine_halfwidth_mm=None, element="p1"):
     config.validate()
     options.validate(config)
+    if type(options.mirror_mesh) is not bool:
+        raise ValueError('mirror_mesh must be boolean')
+    if options.mirror_mesh and (element != 'p1' or options.mesh_grading != 'graded'
+            or options.reference_layout is not None or abs(config.drop_s_mm-config.length_mm/2) > 1e-12):
+        raise ValueError('Mirror mesh requires centered graded P1 with no separate reference layout')
     if element == 'q4':
         from .quadrilateral import graded_squares, view_triangles
         sn, cells = graded_squares(config, options, fine_halfwidth_mm)
@@ -194,7 +200,11 @@ def intact_mesh(config, options, *, fine_halfwidth_mm=None, element="p1"):
         # fine-strip/coarse-grid junction at s=lo,hi. Start at the top so the
         # finest boundary intervals equal the requested surface spacing.
         base = h*2**max(0,int(np.floor(np.log2(config.mesh_size_mm/h))))
-        xs = np.r_[np.arange(0,config.length_mm,base),config.length_mm]
+        if options.mirror_mesh:
+            # Retain a full-width fine cell next to the reflection plane.
+            xs = np.r_[0., (config.drop_s_mm-np.arange(0,config.drop_s_mm,base))[::-1]]
+        else:
+            xs = np.r_[np.arange(0,config.length_mm,base),config.length_mm]
         ys = np.r_[np.arange(config.height_mm,0,-base),0.][::-1]
         cells = [(a,b,c,d) for a,b in zip(xs[:-1],xs[1:]) for c,d in zip(ys[:-1],ys[1:])]
         points = []
@@ -230,8 +240,18 @@ def intact_mesh(config, options, *, fine_halfwidth_mm=None, element="p1"):
                           if 0 < x < config.length_mm and 0 < y < config.height_mm)
             interior.extend(((a,sx,c,ny),(sx,b,c,ny),(a,sx,ny,d),(sx,b,ny,d)))
     sn = np.unique(np.round(points, 10), axis=0)
-    xy = local_to_lab(sn, config)
     tri = Delaunay(sn).simplices.copy()
+    if options.mirror_mesh:
+        # Reflect the connectivity as well as the vertices. The seam shares
+        # nodes; every DOF on both halves remains in the full-domain problem.
+        off_axis = sn[:,0] < config.drop_s_mm-1e-10
+        reflected = sn[off_axis].copy()
+        reflected[:,0] = config.length_mm-reflected[:,0]
+        partner = np.arange(len(sn))
+        partner[off_axis] = len(sn)+np.arange(len(reflected))
+        tri = np.vstack((tri,partner[tri]))
+        sn = np.vstack((sn,reflected))
+    xy = local_to_lab(sn, config)
     signed = np.linalg.det(np.stack((xy[tri[:,1]]-xy[tri[:,0]],xy[tri[:,2]]-xy[tri[:,0]]),axis=2))
     tri[signed < 0] = tri[signed < 0][:,[0,2,1]]
     if options.reference_layout is not None:

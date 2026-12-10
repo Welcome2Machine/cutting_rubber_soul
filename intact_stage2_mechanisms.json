@@ -1,0 +1,491 @@
+{
+  "base_configuration": "intact_A_R20_high_angle_stage1.json",
+  "baseline_commit": "1e9c180c4bd64507b519fe9ab3da3dd610ef752e",
+  "G_inf_MPa": 0.10640000000000001,
+  "reference_Gv_MPa": 0.9424,
+  "K_MPa": 23.3433333333333,
+  "tau_s": 1.7,
+  "loading_rate_mm_s": 0.2,
+  "increment_mm": 0.0025,
+  "dhat_mm": 0.00125,
+  "representative_ratio": 1,
+  "requested_depths_mm": [
+    0.25,
+    0.5,
+    0.7
+  ],
+  "attempt_seconds": 650,
+  "max_rejections_per_nominal": 8,
+  "cases": [
+    {
+      "case_id": "S2_C15_REG_DRY",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": "reference",
+      "target_mm": 1.5,
+      "solver": "baseline",
+      "group": "symmetry",
+      "drop_s_mm": 15
+    },
+    {
+      "case_id": "S2_C15_REG_LUB",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": "reference",
+      "target_mm": 1.5,
+      "solver": "baseline",
+      "group": "symmetry",
+      "drop_s_mm": 15
+    },
+    {
+      "case_id": "S2_A33_DRY_V1",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_LUB_V1",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A57_DRY_V1",
+      "angle_deg": 57,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_DRY_V1",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_LUB_V1",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_DRY_V05",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 0.5,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_LUB_V05",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 0.5,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A57_DRY_V05",
+      "angle_deg": 57,
+      "condition": "DRY",
+      "ratio": 0.5,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_DRY_V05",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 0.5,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_LUB_V05",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 0.5,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_DRY_V2",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 2,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_LUB_V2",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 2,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A57_DRY_V2",
+      "angle_deg": 57,
+      "condition": "DRY",
+      "ratio": 2,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_DRY_V2",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 2,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_LUB_V2",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 2,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_DRY_V0",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 0,
+      "target_mm": 0.9,
+      "solver": "phase2",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A33_LUB_V0",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 0,
+      "target_mm": 0.9,
+      "solver": "phase2",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A57_DRY_V0",
+      "angle_deg": 57,
+      "condition": "DRY",
+      "ratio": 0,
+      "target_mm": 0.9,
+      "solver": "phase2",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_DRY_V0",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 0,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_A0_LUB_V0",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 0,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "ratio"
+    },
+    {
+      "case_id": "S2_C15_MIR_DRY",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": "reference",
+      "target_mm": 1.5,
+      "solver": "phase2",
+      "group": "symmetry",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_LUB",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": "reference",
+      "target_mm": 1.5,
+      "solver": "phase2",
+      "group": "symmetry",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_A33_DRY_V1_OG4",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "phase2",
+      "group": "ogden",
+      "equilibrium_alpha": 4
+    },
+    {
+      "case_id": "S2_A33_LUB_V1_OG4",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "phase2",
+      "group": "ogden",
+      "equilibrium_alpha": 4
+    },
+    {
+      "case_id": "S2_A57_DRY_V1_OG4",
+      "angle_deg": 57,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "phase2",
+      "group": "ogden",
+      "equilibrium_alpha": 4
+    },
+    {
+      "case_id": "S2_A57_LUB_V1_H25",
+      "angle_deg": 57,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "wet57",
+      "surface_um": 2.5
+    },
+    {
+      "case_id": "S2_A57_DRY_V1_H25",
+      "angle_deg": 57,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.9,
+      "solver": "baseline",
+      "group": "wet57",
+      "surface_um": 2.5
+    },
+    {
+      "case_id": "S2_A33_DRY_V1_R20_H25",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 20,
+      "surface_um": 2.5
+    },
+    {
+      "case_id": "S2_A33_LUB_V1_R20_H25",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 20,
+      "surface_um": 2.5
+    },
+    {
+      "case_id": "S2_A33_DRY_V1_R10_H25",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 10,
+      "surface_um": 2.5
+    },
+    {
+      "case_id": "S2_A33_LUB_V1_R10_H25",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 10,
+      "surface_um": 2.5
+    },
+    {
+      "case_id": "S2_A33_DRY_V1_R20_H125",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 20,
+      "surface_um": 1.25
+    },
+    {
+      "case_id": "S2_A33_LUB_V1_R20_H125",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 20,
+      "surface_um": 1.25
+    },
+    {
+      "case_id": "S2_A33_DRY_V1_R10_H125",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 10,
+      "surface_um": 1.25
+    },
+    {
+      "case_id": "S2_A33_LUB_V1_R10_H125",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 10,
+      "surface_um": 1.25
+    },
+    {
+      "case_id": "S2_A33_DRY_V1_R5_H125",
+      "angle_deg": 33,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 5,
+      "surface_um": 1.25
+    },
+    {
+      "case_id": "S2_A33_LUB_V1_R5_H125",
+      "angle_deg": 33,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "baseline",
+      "group": "radius",
+      "radius_um": 5,
+      "surface_um": 1.25
+    },
+    {
+      "case_id": "S2_C15_MIR_DRY_V1",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_LUB_V1",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 1,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_DRY_V0",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 0,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_LUB_V0",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 0,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_DRY_V05",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 0.5,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_LUB_V05",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 0.5,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_DRY_V2",
+      "angle_deg": 0,
+      "condition": "DRY",
+      "ratio": 2,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    },
+    {
+      "case_id": "S2_C15_MIR_LUB_V2",
+      "angle_deg": 0,
+      "condition": "LUB",
+      "ratio": 2,
+      "target_mm": 0.7,
+      "solver": "phase2",
+      "group": "centered_rheology",
+      "drop_s_mm": 15,
+      "mirror_mesh": true
+    }
+  ]
+}

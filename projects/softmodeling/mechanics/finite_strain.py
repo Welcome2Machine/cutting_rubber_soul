@@ -326,7 +326,11 @@ def response(F,previous_metric,dt,material,*,tangent=True,kinematics="plane_stre
     if F.ndim!=3 or F.shape[1:]!=(2,2) or A.shape!=(len(F),3,3) or dt<=0:
         raise ValueError('Expected batched F(n,2,2), inverse Cv(n,3,3), positive dt')
     if kinematics not in ("plane_stress","plane_strain"):raise ValueError("Unknown kinematics")
-    if not material.mu_ov:return elastic_response(F,material,tangent=tangent,kinematics=kinematics)
+    if not material.mu_ov:
+        elastic = elastic_response(F,material,tangent=tangent,kinematics=kinematics)
+        elastic.update(equilibrium_energy=elastic['energy'], incremental_potential=elastic['energy'],
+                       overstress_energy=np.zeros_like(elastic['energy']))
+        return elastic
     determinant=np.linalg.det(F)
     if np.any(determinant<=0):raise FloatingPointError('Inverted in-plane deformation')
     b=F@F.transpose(0,2,1);bv=F@A[:,:2,:2]@F.transpose(0,2,1)

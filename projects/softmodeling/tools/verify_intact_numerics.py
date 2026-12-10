@@ -45,10 +45,27 @@ def elastic_config(shear):
                    width_mm=WIDTH, ogden_alpha=2.)
 
 
-def stored_stress(F, A, ge, gv, bulk):
-    """Independent first Piola stress of the two committed quadratic isochoric branches."""
+def stored_stress(F, A, ge, gv, bulk, equilibrium_alpha=2., maxwell_alpha=2.):
+    """Plane-strain Piola stress from the stored metric, independently of the material update."""
     J = np.linalg.det(F)
     inv_t = np.linalg.inv(F).transpose(0, 2, 1)
+    if equilibrium_alpha != 2. or (gv and maxwell_alpha != 2.):
+        F3 = np.zeros((len(F),3,3))
+        F3[:,:2,:2] = F
+        F3[:,2,2] = 1.
+        transpose = F3.transpose(0,2,1)
+        identity = np.eye(3)
+        tau = (bulk*J*(J-1))[:,None,None]*identity
+        for shear,alpha,B in ((ge,equilibrium_alpha,F3@transpose),(gv,maxwell_alpha,F3@A@transpose)):
+            if shear == 0:
+                continue
+            eigenvalues,vectors = np.linalg.eigh(J[:,None,None]**(-2/3)*B)
+            if np.any(eigenvalues <= 0):
+                raise ValueError('Ogden stress needs positive squared stretches')
+            powers = eigenvalues**(alpha/2)
+            deviator = (vectors*powers[:,None,:])@vectors.transpose(0,2,1)-powers.mean(axis=1)[:,None,None]*identity
+            tau += (2*shear/alpha)*deviator
+        return tau[:,:2,:2]@inv_t
     FA = F @ A[:, :2, :2]
     tr = ge*(np.sum(F*F, axis=(1,2))+1.) + gv*(np.sum(FA*F, axis=(1,2))+A[:,2,2])
     return J[:,None,None]**(-2/3)*(ge*F+gv*FA-tr[:,None,None]*inv_t/3) + (bulk*J*(J-1))[:,None,None]*inv_t
@@ -118,7 +135,7 @@ def history(folder, output, label, *, checkpoint=None, material_points=None, win
             displacement.append(np.einsum('pi,pij->pj', bary, (x[:p.n]-p.rest[:p.n])[nodes]))
         p.set_friction_dt(dt)
         F=np.eye(2)+np.einsum('eai,eaJ->eiJ',(x[:p.n]-p.rest[:p.n])[p.mesh.integration_nodes],grad)
-        P=stored_stress(F,A,ge,gv,bulk)
+        P=stored_stress(F,A,ge,gv,bulk,settings.get('equilibrium_alpha',2.),settings.get('maxwell_alpha',2.))
         local=(grad@P.transpose(0,2,1))*(areas*WIDTH)[:,None,None]
         g=np.zeros(len(x)*2);np.add.at(g,dofs.ravel(),local.ravel())
         sx=x[p.surface];delta=(x-prev)[p.surface]
