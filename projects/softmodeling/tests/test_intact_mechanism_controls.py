@@ -116,3 +116,49 @@ def test_plotted_addresses_preserve_gaps_ties_and_separate_intervals():
         observation('ambiguous', -.007, [-.007,.009], 'no_nose_contact', [])
     with pytest.raises(ValueError):
         observation('no_tip_contact', 0., [], 'no_nose_contact', [])
+
+
+def test_force_footprint_keeps_nodal_components_and_does_not_invent_a_pole():
+    import json
+    from tools.replay_intact_drivers import footprint_stats
+    terms = [dict(body_edge=[1,2], edge_alpha=.5, fn_N=2., S_minus_S0_mm=.15),
+             dict(body_edge=[4,5], edge_alpha=1., fn_N=1., S_minus_S0_mm=.5)]
+    ranks = {i:i for i in range(6)}
+    bounds = np.array([0,.05,.15,.25,.35,.45,.5])
+    result = footprint_stats(terms,ranks,bounds)
+    assert result['center_mm'] == pytest.approx(.8/3)
+    assert result['point_span_mm'] == pytest.approx(.35)
+    assert result['component_count']==2 and result['active_nodes']==3
+    assert result['width_mm']==pytest.approx(.25)
+    np.testing.assert_allclose(json.loads(result['components']),[[.05,.25,2,.15],[.45,.5,1,.5]])
+    empty = footprint_stats([],ranks,bounds)
+    assert empty['center_mm'] is None and empty['width_mm']==0
+
+
+def test_disk_clipping_handles_circle_inside_triangle_and_half_disk_on_edge():
+    from tools.intact_surface_fields import disk_areas
+    triangle = np.array([[[-3.,-3.],[3.,-3.],[0.,4.]]])
+    np.testing.assert_allclose(disk_areas(triangle,np.zeros(2),1),np.pi)
+    mesh = np.array([[[-2.,0.],[2.,0.],[2.,-2.]],[[-2.,0.],[2.,-2.],[-2.,-2.]]])
+    for x in (-.4,0,.4):
+        for radius in (.01,.3,1.):
+            np.testing.assert_allclose(disk_areas(mesh,np.array([x,0]),radius).sum(),np.pi*radius**2/2,rtol=2e-13)
+    np.testing.assert_allclose(disk_areas(mesh,np.array([0.,1.]),1.),0.,atol=2e-15)
+
+
+def test_cut_surface_preserves_tied_peak_positions_and_event_brackets():
+    from tools.intact_surface_fields import flank_intervals,peak_summary,sample_requests
+    from tools.summarize_intact_drivers import interval_shifts
+    import json
+    offsets=np.array([[0.,1.],[1.,2.],[2.,3.]])
+    x=np.array([[-2.,-1.],[-1.,1.],[1.,2.]])
+    sides=flank_intervals(offsets,x)
+    values=np.array([2.,1.,2.])
+    assert peak_summary(values,*sides['all'])==(2.,[[0.,1.],[2.,3.]])
+    assert peak_summary(values,*sides['left'])==(2.,[[0.,1.]])
+    np.testing.assert_allclose(sides['right'][0][1],1.5)
+    shifts=json.loads(interval_shifts([[0.,1.],[4.,5.]],[[1.,2.]]))
+    assert shifts==[[-2.,0.],[2.,4.]]
+    requests=sample_requests(np.array([0.,.7,.72,.7225]),33,.9)
+    assert ('lub_event',.7205,'lower',2) in requests and ('lub_event',.7205,'upper',3) in requests
+    assert ('dry_event',.769,'outside',None) in requests

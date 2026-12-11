@@ -2,6 +2,16 @@
 
 ## 2026-12-11　阶段 2 单因素机理对照
 
+### 47 案竖直力、承载足迹和局部断裂驱动量
+
+124 页图册覆盖全部 47 条阶段 2 受审历史及 6 条同设计参考。表、曲线及派生场按实际 case_id、深度和检查点 SHA-256 追溯。42 个新工况达标，5 个提前停止。23 对匹配历史共有 7,708 个实际共同节点。每个有正载荷的圆鼻足迹记录中心、连通段与分摊宽度，直接作用在几何极点上的地址及独立 1.25 µm 几何带另列。[中文简报](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-contact-drivers-20261211-brief.md) · [PDF 图册](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-contact-drivers-20261211.pdf)
+
+33° 的 5 µm 网格上，参考模量比的干／湿 rk 为 0.7828／0.8880，比例 1 为 1.1143／1.2672。润滑实测起裂深度 0.7205 mm 由 0.7200 和 0.7225 mm 夹取，干态 0.7690 mm 由 0.7675 和 0.7700 mm 夹取。两种材料比例的润滑侧都有更高的表层最大拉伸、更低的最大主应力。参考比的 5R 随极点平均储能在事件附近相差约 2%，但润滑首次达到相应干态水平在 0.7925–0.8000 mm。同一 R20、比例 1 的 0.700 mm 对照中，2R 储能的干湿排序随网格加密反转。
+
+14 条核心历史共回放 4,579 态。图册第 73 页给出同一工况的两档网格对照，第 74 页给出实测起裂邻点，末页为目录。核查脚本使用冻结历史、原生 IPC 法向／切向项与逐步 Maxwell 度量。[受力足迹回放](projects/softmodeling/tools/replay_intact_drivers.py) · [表层与局部能量回放](projects/softmodeling/tools/intact_surface_fields.py)
+
+独立汇总包收录逐态力、正载荷见证点、整条表面关键深度的逐边字段、各步能量、阈值越过和来源哈希。ZIP 共 66,109,605 字节，SHA-256 为 `cef5f765b4ffac8284d11cd69852944e7c102b0e484a0e7dbc16a9e624669c84`。ZIP、PDF 和简报均经匿名回下载逐字节验证。[下载完整证据包](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-contact-drivers-20261211-evidence.zip)
+
 ### 10:35 JST 终态的水平反力和滑移
 
 47 个新工况的 14,615 个接受状态通过独立审查。42 个工况达到各自目标，5 个保留数值停止前的受审结果。图册另含 6 条阶段 1 参考轨迹。首页展示 33° 干态与润滑在三种圆鼻半径下的 Fy 和 SA，对照使用相同的 1.25 µm 表面间距。第 3 页按角度、材料、半径和网格索引所有工况。[下载 33 页图册](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-Fy-SA-vs-depth-20261211.pdf) · [查看 33° 总览](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-Fy-SA-overview-20261211.png)
