@@ -100,3 +100,19 @@ def test_matched_factors_require_same_geometry_and_audited_depths():
         nose_status='no_nose_contact',nose_offset_intervals_mm=[])
     result=sa_pair(dry,wet,.25,'primary')
     assert result['empty_nonempty_changed'] and result['nose_Hausdorff_mm'] is None and result['delta_unique_pole_mm'] is None
+
+
+def test_plotted_addresses_preserve_gaps_ties_and_separate_intervals():
+    from tools.plot_intact_fy_sa import observation, sa_coordinates
+    zero = observation('unique', 0., [0.], 'no_nose_contact', [])
+    absent = observation('no_tip_contact', None, [], 'no_nose_contact', [])
+    tied = observation('ambiguous', None, [-.007, .009], 'disconnected',
+                       [[-.008, -.006], [.008, .011]])
+    starts, points, branches = sa_coordinates([.1,.2,.3], [zero,absent,tied])
+    assert points == [(.1,0.)]
+    assert branches == [(.3,-7.),(.3,9.)]
+    assert starts == [((.3,-8.),(.3,-6.)), ((.3,8.),(.3,11.))]
+    with pytest.raises(ValueError):
+        observation('ambiguous', -.007, [-.007,.009], 'no_nose_contact', [])
+    with pytest.raises(ValueError):
+        observation('no_tip_contact', 0., [], 'no_nose_contact', [])

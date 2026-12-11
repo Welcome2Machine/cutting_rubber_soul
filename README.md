@@ -2,6 +2,14 @@
 
 ## 2026-12-11　阶段 2 单因素机理对照
 
+### 10:35 JST 终态的水平反力和滑移
+
+47 个新工况的 14,615 个接受状态通过独立审查。42 个工况达到各自目标，5 个保留数值停止前的受审结果。图册另含 6 条阶段 1 参考轨迹。首页展示 33° 干态与润滑在三种圆鼻半径下的 Fy 和 SA，对照使用相同的 1.25 µm 表面间距。第 3 页按角度、材料、半径和网格索引所有工况。[下载 33 页图册](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-Fy-SA-vs-depth-20261211.pdf) · [查看 33° 总览](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-Fy-SA-overview-20261211.png)
+
+Fy 取橡胶对整刀的有符号水平反力。SA 取当前接触位置在未变形表面上的材料地址减去初始下刀地址。逐案图分别显示窄带、主带和宽带中的唯一极点、并列极点以及圆鼻的各段地址区间。无观测深度留白，超出实际受审终点的范围用灰底表示。两份图件均经匿名回下载并与原件逐字节核对。
+
+### 02:39 JST 进展快照
+
 02:39 JST 的公开快照收录 8 条正式轨迹的 513 个独立审查状态，并附割线、干湿反力和 SA 集合对照表。ZIP 共 517,811 字节，已匿名下载并与原件逐字节核对。[下载阶段 2 进展包](https://github.com/Welcome2Machine/cutting_rubber_soul/releases/download/intact-refinement-20261126/intact-stage2-mechanism-progress-20261211.zip)
 
 本批对照在独立实验分支进行。生产基线仍为 `1e9c180`，新功能的固定求解版本为 `6278bd4`。表中数字来自整条受审前缀。[47 案设计](intact_stage2_mechanisms.json) · [同网格配对、割线与独立 SA 汇总工具](projects/softmodeling/tools/summarize_intact_mechanisms.py)
