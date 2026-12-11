@@ -221,6 +221,8 @@ def main():
     parser.add_argument('--experiment-angle',type=float,default=60.,help='Explicit angle assigned to the force CSV')
     parser.add_argument('--experiment',type=Path,
         help='Authorized force-depth CSV in N and micrometres; assign its angle explicitly')
+    parser.add_argument('--extra-depth-mm', action='append', type=float, default=[],
+                        help='Additional real loading nodes for an exploratory trajectory, in mm')
     args=parser.parse_args()
     if not np.isfinite(args.mu) or args.mu < 0:
         parser.error('mu must be finite and nonnegative')
@@ -233,6 +235,9 @@ def main():
             parser.error('Exploratory loading needs a strict case, physical timing and finite attempt/audit budgets')
     elif any(v is not None for v in (args.attempt_seconds,args.max_rejections,args.finish_prefix)):
         parser.error('Bounded exploratory controls require explicit run purpose')
+    if args.extra_depth_mm and (not exploratory or any(not np.isfinite(v) or not 0 < v < args.depth
+                                                       for v in args.extra_depth_mm)):
+        parser.error('Extra physical sampling depths must be internal to an exploratory loading window')
     if args.finish_prefix and not args.resume:
         parser.error('Terminal processing needs its original accepted prefix')
     if not (np.isfinite(args.seconds) and (args.seconds>0 or (args.seconds==0 and args.finish_prefix))) or not all(np.isfinite(v) and v>0 for v in (args.depth,args.increment)) or args.depth>3:
@@ -357,6 +362,14 @@ def main():
             report.update(status='running',phase='loading');write_json(out/'result.json',report)
             solve_start=time.monotonic();deadline=solve_start+args.seconds
             targets=np.r_[0.,np.arange(args.increment,args.depth-1e-12,args.increment),args.depth]
+            if args.extra_depth_mm:
+                earlier = [v['depth_mm'] for v in report['steps']]
+                for anchor in sorted(set(args.extra_depth_mm)):
+                    if anchor <= old+1e-12 and not any(abs(d-anchor) < 1e-12 for d in earlier):
+                        raise ValueError('Requested sample is missing from the immutable parent history')
+                    if not np.any(abs(targets-anchor) < 1e-12):
+                        targets = np.sort(np.append(targets, anchor))
+                report['load_control']['extra_depths_mm'] = sorted(set(args.extra_depth_mm))
             def rejected(event):
                 report['rejected_load_attempts'].append(event);write_json(out/'result.json',report)
                 if exploratory:

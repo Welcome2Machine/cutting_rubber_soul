@@ -162,3 +162,33 @@ def test_cut_surface_preserves_tied_peak_positions_and_event_brackets():
     requests=sample_requests(np.array([0.,.7,.72,.7225]),33,.9)
     assert ('lub_event',.7205,'lower',2) in requests and ('lub_event',.7205,'upper',3) in requests
     assert ('dry_event',.769,'outside',None) in requests
+
+
+def test_physical_radius_surface_mean_uses_partial_reference_edges():
+    from tools.intact_surface_fields import reference_surface_mean
+    edges=np.array([[-.08,-.01],[-.01,.02],[.02,.09]])
+    lam=np.array([1.2,2.,3.])
+    measured=reference_surface_mean(edges,lam,.005,.025)
+    assert measured==pytest.approx((.01*1.2+.03*2+.01*3)/.05)
+    fine=np.array([[-.08,-.01],[-.01,.005],[.005,.02],[.02,.09]])
+    assert reference_surface_mean(fine,np.array([1.2,2.,2.,3.]),.005,.025)==pytest.approx(measured)
+    with pytest.raises(AssertionError):
+        reference_surface_mean(edges,lam,0.,.1)
+
+
+def test_queue_requires_explicit_event_in_the_accepted_path(tmp_path):
+    import json
+    from tools.run_material_queue import summarize_case
+    job=dict(target_mm=.005,angle=33,mu=.1,extra_depths_mm=[.003])
+    (tmp_path/'states').mkdir()
+    def summarize(depths):
+        steps=[dict(depth_mm=d,reaction_fz_n=d,residual_n=1e-5,min_j=.99,minimum_distance_mm=.001) for d in depths]
+        for i in range(len(steps)):
+            (tmp_path/'states'/f'{i:04d}.npz').touch()
+        report=dict(steps=steps,force_tolerance_n=1e-4,signature=dict(config=dict(inclination_deg=33,friction_coefficient=.1)),
+                    settings=dict(increment=.0025),status='completed',target_mm=.005,completed=True)
+        (tmp_path/'result.json').write_text(json.dumps(report))
+        (tmp_path/'audit.json').write_text(json.dumps(dict(passed=True,states=len(steps),rows=[dict(passed=True)]*len(steps))))
+        return summarize_case(tmp_path,job,0)
+    assert not summarize([0,.0025,.005])['full_target_coverage_passed']
+    assert summarize([0,.0025,.003,.005])['mechanics_completed']

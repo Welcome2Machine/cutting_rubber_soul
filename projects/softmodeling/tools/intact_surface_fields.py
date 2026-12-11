@@ -111,20 +111,30 @@ def flank_intervals(offsets, x_relative):
     return {'all':(lo,hi),'left':(left_lo,left_hi),'right':(right_lo,right_hi)}
 
 
+def reference_semidisk(vertices, bmin, bmax, center, radius):
+    """Clip a reference half disk on the original straight free surface."""
+    ids = np.flatnonzero(np.all(bmin <= center+radius, axis=1) & np.all(bmax >= center-radius, axis=1))
+    area = disk_areas(vertices[ids], center, radius)
+    valid = area > 32*np.finfo(float).eps*radius**2
+    ids, area = ids[valid], area[valid]
+    np.testing.assert_allclose(area.sum(), np.pi*radius**2/2, rtol=2e-8, atol=1e-15)
+    return ids, area
+
+
 def reference_regions(vertices, bmin, bmax, centers, height, radius):
     result = []
     for label,branch,s in centers:
-        center = np.array([s,height])
         for multiple in (2,5):
-            r = multiple*radius
-            ids = np.flatnonzero(np.all(bmin<=center+r,axis=1)&np.all(bmax>=center-r,axis=1))
-            area = disk_areas(vertices[ids],center,r)
-            valid = area > 32*np.finfo(float).eps*r*r
-            ids, area = ids[valid], area[valid]
-            theory = np.pi*r*r/2
-            np.testing.assert_allclose(area.sum(),theory,rtol=2e-8,atol=1e-15)
+            ids, area = reference_semidisk(vertices,bmin,bmax,np.array([s,height]),multiple*radius)
             result.append((label,branch,s,multiple,ids,area))
     return result
+
+
+def reference_surface_mean(edges_s, stretch, center, radius):
+    """Integrate constant P1 tangential stretch over exactly 2r in reference arclength."""
+    length = np.maximum(0., np.minimum(edges_s[:,1],center+radius)-np.maximum(edges_s[:,0],center-radius))
+    np.testing.assert_allclose(length.sum(), 2*radius, rtol=1e-9, atol=1e-13)
+    return float(length @ stretch / length.sum())
 
 
 def verify_energy(F, metric, p, stored):

@@ -57,6 +57,10 @@ def summarize_case(folder,job,returncode,forced_status=None):
     if records_ok:
         nominal=[min(i*increment,job['target_mm']) for i in range(math.ceil(job['target_mm']/increment-1e-12)+1)]
         depths=[x['depth_mm'] for x in rows]
+        for anchor in job.get('extra_depths_mm', []):
+            if not any(abs(anchor-d) < 1e-12 for d in nominal):
+                nominal.append(anchor)
+        nominal.sort()
         next_anchor=0
         for depth in depths:
             if next_anchor<len(nominal) and abs(depth-nominal[next_anchor])<=1e-9:next_anchor+=1
@@ -99,6 +103,8 @@ def make_command(manifest,job):
         cmd += ['--run-purpose','exploratory_long','--case-id',job['case_id'],
                 '--attempt-seconds',str(job['attempt_seconds']),'--max-rejections',str(job['max_rejections']),
                 '--audit-seconds',str(job['audit_seconds'])]
+        for depth in job.get('extra_depths_mm', []):
+            cmd += ['--extra-depth-mm', str(depth)]
         if job.get('finish_prefix'):
             cmd += ['--finish-prefix',job['finish_prefix']]
     if material.get('bulk_modulus') is not None:
@@ -733,6 +739,12 @@ def main():
                 increment=case.get('increment',args.increment),solve_seconds=case['seconds'],
                 required_short_depth_mm=required_depth,requires_case=prerequisite,review_reference=review_reference,
                 output=str(out/name),target_mm=args.depth,status='queued'))
+            if 'extra_depths_mm' in case:
+                extra = case['extra_depths_mm']
+                if (not exploratory or not isinstance(extra, list) or any(type(v) not in (int, float)
+                        or not math.isfinite(v) or not 0 < v < args.depth for v in extra)):
+                    raise ValueError('Invalid extra physical loading nodes for '+name)
+                jobs[-1]['extra_depths_mm'] = sorted(set(extra))
         if not jobs:raise ValueError('Case list is empty')
         for relative in ('run_support.py','workbench/results.py','workbench/config.py','tools/material_queue_control.py'):
             hashes[relative]=hashlib.sha256((root/relative).read_bytes()).hexdigest()
